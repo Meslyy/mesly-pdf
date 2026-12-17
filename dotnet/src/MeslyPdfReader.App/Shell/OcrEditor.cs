@@ -57,7 +57,9 @@ public sealed class OcrEditor : FluentWindow
         var head = Ui.Text("Metni düzelt", 14, FontWeights.SemiBold);
         var prev = Ui.IconButton(SymbolRegular.ChevronLeft20, "Önceki sayfa (Ctrl+PageUp)", () => GoPage(-1));
         var next = Ui.IconButton(SymbolRegular.ChevronRight20, "Sonraki sayfa (Ctrl+PageDown)", () => GoPage(1));
-        var left = Ui.Row(8, back, head, Ui.Row(0, prev, _pos, next));
+        var rotL = Ui.IconButton(SymbolRegular.ArrowRotateCounterclockwise20, "Sayfayı sola döndür", () => RotatePage(-1));
+        var rotR = Ui.IconButton(SymbolRegular.ArrowRotateClockwise20, "Sayfayı sağa döndür", () => RotatePage(1));
+        var left = Ui.Row(8, back, head, Ui.Row(0, prev, _pos, next), Ui.Group(rotL, rotR));
         _pillBox = new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(12, 6, 12, 6), BorderThickness = new Thickness(1), Child = _pill, VerticalAlignment = VerticalAlignment.Center };
         _pillBox.Res(Border.BackgroundProperty, "MeslyWarnSoftBrush").Res(Border.BorderBrushProperty, "MeslyWarnBorderBrush");
         var nextSus = Ui.Secondary("Sonraki şüpheli  F3", NextSuspicious);
@@ -173,6 +175,16 @@ public sealed class OcrEditor : FluentWindow
         _ws.UpdateOcr(_page.Id, _ocr, _checked);
         _changed = false; _checked = false;
         _page = _ws.Pages.First(p => p.Id == _page.Id);
+    }
+
+    /// <summary>Sayfa yan duruyorsa elle dik çevirme: görüntü ve sözcük kutuları birlikte döner (yeniden tanıma gerekmez).</summary>
+    private void RotatePage(int turns)
+    {
+        Commit(); Save();
+        _ws.RotatePage(_page.Id, turns);
+        int keep = _word;
+        LoadPage(_pageIndex);
+        if (keep >= 0 && keep < _ocr.Words.Count) SelectWord(keep);
     }
 
     private void Approve()

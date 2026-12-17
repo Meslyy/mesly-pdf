@@ -11,7 +11,7 @@ public sealed record ScanProfile
     public string? DeviceName { get; init; }
     public ScanSource Source { get; init; } = ScanSource.Flatbed;
     public ScanColorMode Color { get; init; } = ScanColorMode.Gray;
-    public int Dpi { get; init; } = 300;
+    public int Dpi { get; init; } = 600;
     /// <summary>Kâğıt adı (A4, A5, Letter, Legal, A3) ya da "Özel"; null: tarayıcının tüm alanı.</summary>
     public string? Paper { get; init; } = "A4";
     public double CustomWidthMm { get; init; } = 210;
@@ -23,11 +23,13 @@ public sealed record ScanProfile
     public bool ExcludeBlank { get; init; } = true;
     public int BlankWhiteThreshold { get; init; } = 70;
     public double BlankCoverage { get; init; } = 0.15;
+    /// <summary>Yan ya da ters taranan sayfayı dik çevirir (kayıpsız).</summary>
+    public bool AutoRotate { get; init; } = true;
     public bool Deskew { get; init; } = true;
     public bool AutoCrop { get; init; }
     public bool DocumentCorrection { get; init; }
     public bool Ocr { get; init; } = true;
-    public int JpegQuality { get; init; } = 92;
+    public int JpegQuality { get; init; } = 98;
 
     public bool AutoSave { get; init; }
     public string AutoSavePath { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Taramalar", "$(YYYY)-$(MM)-$(DD)_$(nnnn).pdf");

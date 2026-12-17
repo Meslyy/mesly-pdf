@@ -341,4 +341,45 @@ public class ScanSessionTests
         Assert.Equal(new[] { (20, 30), (40, 10) }, frames.Select(f => (f.Width, f.Height)));
         Assert.All(frames, f => Assert.Equal(150, f.Dpi));
     }
+
+    // ─────────────── Yön ve yüksek çözünürlük (gerçek OCR) ───────────────
+
+    private static async Task<BgraImage> TextPageAsync(int dpi)
+    {
+        using var doc = await PdfDocument.CreateAsync(PaperSize.A5.ToPoints(), 1);
+        await doc.AddTextAsync(0, "Mesly tarama denemesi", 40, 520, 22, Fx.Font);
+        await doc.AddTextAsync(0, "İstanbul Ankara İzmir Bursa", 40, 480, 22, Fx.Font);
+        await doc.AddTextAsync(0, "Güneşli bir günde çarşıya gittik.", 40, 440, 18, Fx.Font);
+        return await PdfTools.RenderAtDpiAsync(doc, 0, dpi);
+    }
+
+    [Fact]
+    public async Task SidewaysScanIsTurnedUprightLosslessly()
+    {
+        var upright = await TextPageAsync(200);
+        var s = NewSession();
+        foreach (int q in new[] { 1, 2 })
+        {
+            var sideways = ImageOps.RotateQuarter(upright, q);
+            var scanned = new ScannedPage { Data = RawCodec.Encode(sideways, 200), Format = ScannedFormat.Png, Dpi = 200 };
+            var r = PostScan.Process(s, scanned, new ScanProfile { Deskew = false, ExcludeBlank = false }, default);
+            Assert.NotNull(r.Page);
+            Assert.Equal((4 - q) % 4, r.Page!.QuarterTurns);                       // dosya aynı, yalnız dönüş bilgisi
+            Assert.Equal((upright.Width, upright.Height), (r.Page.DisplayWidth, r.Page.DisplayHeight));
+        }
+    }
+
+    [Fact]
+    public async Task HighResolutionPageIsRecognizedAtOcrDpiAndBoxesScaledBack()
+    {
+        var img = await TextPageAsync(600);
+        var s = NewSession();
+        var p = s.CreatePage(img, 600, PageImageFormat.Png);
+        var r = await PostScan.RecognizeAsync(s, p, "tur+eng");
+        Assert.Equal((img.Width, img.Height, 600), (r.Ocr!.Width, r.Ocr.Height, r.Ocr.Dpi));
+        var w = r.Ocr.Words.First(x => x.Text.Contains("Ankara"));
+        // "Ankara" ikinci satırda, solda: 600 dpi'de y ≈ (595-480)/72*600 ≈ 960 civarı (taban çizgisi).
+        Assert.InRange(w.Bottom, 850, 1050);
+        Assert.Contains("İstanbul", OcrText.PlainText(r.Ocr));
+    }
 }

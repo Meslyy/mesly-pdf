@@ -58,6 +58,9 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
         _grid.OpenRequested += i => OpenViewer(i);
         _grid.FilesDropped += async (files, at) => await Guard(() => ImportAsync(files, at));
         _grid.TileMenu = BuildTileMenu();
+        _grid.ScanMoreRequested += () => _ = Guard(() => ScanAsync(Ws.Profiles.Default));
+        _grid.SourceMenu = BuildSourceMenu;
+        _grid.SourceText = () => SourceName(Ws.Profiles.Default.Source);
 
         _undo = Ui.IconButton(SymbolRegular.ArrowUndo20, "Geri al (Ctrl+Z)", () => ws.Session.Undo());
         _redo = Ui.IconButton(SymbolRegular.ArrowRedo20, "Yinele (Ctrl+Y)", () => ws.Session.Redo());
@@ -171,7 +174,26 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
         _scanMenu.Items.Add(Ui.Item("Profilleri yönet…", ManageProfiles));
     }
 
+    private static string SourceName(ScanSource s) => s switch { ScanSource.Flatbed => "Düz çekim", ScanSource.Feeder => "Belge besleyici", _ => "Çift taraflı besleyici" };
+
+    /// <summary>Varsayılan profilin kâğıt kaynağını değiştiren menü (Daha fazla tara kartında).</summary>
+    private ContextMenu BuildSourceMenu()
+    {
+        var def = Ws.Profiles.Default;
+        void Set(ScanSource src)
+        {
+            var d = Ws.Profiles.Default;
+            if (d.Source != src) { try { Ws.Profiles.Upsert(d with { Source = src }, d.Name); } catch (ArgumentException) { } }
+            _grid.RefreshAddTile(); RefreshSide();
+        }
+        return Ui.Menu(
+            Ui.Item("Düz çekim", () => Set(ScanSource.Flatbed), bold: def.Source == ScanSource.Flatbed),
+            Ui.Item("Belge besleyici", () => Set(ScanSource.Feeder), bold: def.Source == ScanSource.Feeder),
+            Ui.Item("Çift taraflı besleyici", () => Set(ScanSource.FeederDuplex), bold: def.Source == ScanSource.FeederDuplex));
+    }
+
     private ContextMenu BuildImageMenu() => Ui.Menu(
+        Ui.Item("Yönü düzelt (dik çevir)", () => _ = Guard(Ws.AutoOrientAsync), "Ctrl+R"),
         Ui.Item("Eğikliği düzelt", () => _ = Guard(Ws.DeskewAsync), "Ctrl+D"),
         Ui.Item("Özel açıyla döndür…", () => OpenAdjust(AdjustKind.Rotate)),
         Ui.Item("Parlaklık ve kontrast…", () => OpenAdjust(AdjustKind.BrightnessContrast)),
@@ -433,6 +455,7 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
             case Key.Y when ctrl: Ws.Session.Redo(); break;
             case Key.A when ctrl: Ws.SelectAll(); break;
             case Key.D when ctrl: _ = Guard(Ws.DeskewAsync); break;
+            case Key.R when ctrl: _ = Guard(Ws.AutoOrientAsync); break;
             case Key.E when ctrl: OpenOcrEditor(); break;
             case Key.Delete: Ws.Delete(); break;
             case Key.Escape: Ws.ClearSelection(); break;

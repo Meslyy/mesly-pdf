@@ -259,9 +259,57 @@ public sealed class Workspace
             return r;
         });
         var map = results.ToDictionary(p => p.Id);
-        Session.Apply(l => l.Select(p => map.TryGetValue(p.Id, out var n) && n.ImageFile == p.ImageFile && n.QuarterTurns == p.QuarterTurns ? n : p).ToImmutableList());
+        var before = idx.Select(i => snapshot[i]).ToDictionary(p => p.Id);
+        // Tanıma sürerken sayfa değiştiyse (silindi, düzenlendi) o sayfanın sonucu yazılmaz.
+        Session.Apply(l => l.Select(p => map.TryGetValue(p.Id, out var n) && before.TryGetValue(p.Id, out var b) && b == p ? n : p).ToImmutableList());
         int sus = results.Sum(p => OcrText.SuspiciousCount(p.Ocr));
         Say(sus > 0 ? $"{results.Length} sayfanın metni tanındı. {sus} sözcük kontrol bekliyor." : $"{results.Length} sayfanın metni tanındı.");
+    }
+
+    /// <summary>Yan ya da ters duran sayfaları dik çevirir (kayıpsız; OCR kutuları birlikte döner).</summary>
+    public async Task AutoOrientAsync()
+    {
+        var idx = TargetIndices;
+        if (idx.Count == 0) return;
+        var snapshot = Pages;
+        var turns = await Busy.RunAsync("Sayfa yönleri bulunuyor", (progress, status, ct) => Task.Run(() =>
+        {
+            var t = new int[idx.Count];
+            for (int k = 0; k < idx.Count; k++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var p = snapshot[idx[k]];
+                t[k] = PostScan.DetectTurns(Session.LoadDisplayed(p), p.Dpi, ct);
+                progress.Report((k + 1) / (double)idx.Count);
+            }
+            return t;
+        }, ct));
+        int n = turns.Count(t => t != 0);
+        if (n == 0) { Say("Tüm sayfalar zaten dik duruyor."); return; }
+        Session.Apply(l =>
+        {
+            var b = l.ToBuilder();
+            for (int k = 0; k < idx.Count; k++)
+            {
+                int i = idx[k];
+                if (turns[k] == 0 || i >= b.Count || b[i] != snapshot[i]) continue;
+                b[i] = b[i] with { QuarterTurns = (b[i].QuarterTurns + turns[k]) % 4, Ocr = b[i].Ocr is { } o ? OcrText.Rotate(o, turns[k]) : null };
+            }
+            return b.ToImmutable();
+        });
+        Say($"{n} sayfa dik çevrildi.");
+    }
+
+    /// <summary>Tek sayfayı döndürür (OCR düzeltme ekranı için).</summary>
+    public void RotatePage(Guid id, int quarterTurns)
+    {
+        Session.Apply(l =>
+        {
+            int i = l.FindIndex(p => p.Id == id);
+            if (i < 0) return l;
+            var p = l[i];
+            return l.SetItem(i, p with { QuarterTurns = ((p.QuarterTurns + quarterTurns) % 4 + 4) % 4, Ocr = p.Ocr is { } o ? OcrText.Rotate(o, quarterTurns) : null });
+        });
     }
 
     /// <summary>OCR düzeltme ekranından gelen sayfa (sözcükler değişmiş olabilir).</summary>

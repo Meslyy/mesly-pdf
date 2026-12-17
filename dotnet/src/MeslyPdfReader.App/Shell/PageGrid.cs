@@ -25,6 +25,12 @@ public sealed class PageGrid : ScrollViewer
     private int _dropIndex = -1;
 
     public event Action<int>? OpenRequested;
+    /// <summary>"Daha fazla tara" kartı: mevcut sayfaların sonuna tarar.</summary>
+    public event Action? ScanMoreRequested;
+    public Func<ContextMenu>? SourceMenu { get; set; }
+    public Func<string>? SourceText { get; set; }
+    private Border? _addTile;
+    private TextBlock? _addSource;
     public event Action<IReadOnlyList<string>, int>? FilesDropped;
     public ContextMenu? TileMenu { get; set; }
 
@@ -128,8 +134,49 @@ public sealed class PageGrid : ScrollViewer
             if (force || t.ThumbKey != key) LoadThumb(t, key);
             _panel.Children.Add(t);
         }
+        if (pages.Count > 0) _panel.Children.Add(AddTile());
         PaintSelection();
         ShowDrop(-1);
+    }
+
+    public void RefreshAddTile() { if (_addSource is not null) _addSource.Text = (SourceText?.Invoke() ?? "") + "  ▾"; }
+
+    private Border AddTile()
+    {
+        if (_addTile is null)
+        {
+            var plus = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Add24, FontSize = 30, HorizontalAlignment = HorizontalAlignment.Center };
+            plus.SetResourceReference(ForegroundProperty, "MeslyAccentBrush");
+            var title = new TextBlock { Text = "Daha fazla tara", FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 2) };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "MeslyAccentBrush");
+            var sub = new TextBlock { Text = "Sayfaların sonuna ekler", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            sub.SetResourceReference(TextBlock.ForegroundProperty, "MeslyMutedTextBrush");
+            var inner = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            inner.Children.Add(plus); inner.Children.Add(title); inner.Children.Add(sub);
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), Cursor = Cursors.Hand, Child = inner, Padding = new Thickness(10),
+                ToolTip = "Kâğıdı yerleştirip tıklayın (Ctrl+Enter)",
+            };
+            card.SetResourceReference(Border.BorderBrushProperty, "MeslyAccentBrush");
+            card.SetResourceReference(Border.BackgroundProperty, "MeslyAccentSoftBrush");
+            card.MouseLeftButtonUp += (_, e) => { e.Handled = true; ScanMoreRequested?.Invoke(); };
+            card.MouseLeftButtonDown += (_, e) => e.Handled = true;
+            System.Windows.Automation.AutomationProperties.SetName(card, "Daha fazla tara");
+            _addSource = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0), Cursor = Cursors.Hand, ToolTip = "Kâğıt kaynağını değiştir" };
+            _addSource.SetResourceReference(TextBlock.ForegroundProperty, "MeslyAccentBrush");
+            _addSource.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                if (SourceMenu?.Invoke() is { } m) { m.PlacementTarget = _addSource; m.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; m.IsOpen = true; }
+            };
+            var col = new StackPanel(); col.Children.Add(card); col.Children.Add(_addSource);
+            _addTile = new Border { Child = col, Margin = new Thickness(8), Background = Brushes.Transparent };
+        }
+        ((Border)((StackPanel)_addTile.Child).Children[0]).Width = ThumbSize + 12;
+        ((Border)((StackPanel)_addTile.Child).Children[0]).Height = ThumbSize * 297.0 / 210 + 12;
+        RefreshAddTile();
+        return _addTile;
     }
 
     private Tile NewTile()
@@ -231,9 +278,10 @@ public sealed class PageGrid : ScrollViewer
     {
         // En yakın döşemenin önüne mi arkasına mı?
         int best = _ws.Pages.Count; double bestDist = double.MaxValue;
-        for (int i = 0; i < _panel.Children.Count; i++)
+        var tiles = _panel.Children.OfType<Tile>().ToList();
+        for (int i = 0; i < tiles.Count; i++)
         {
-            var t = (FrameworkElement)_panel.Children[i];
+            var t = tiles[i];
             var r = new Rect(t.TranslatePoint(new Point(0, 0), this), t.RenderSize);
             if (p.Y < r.Top - 8 || p.Y > r.Bottom + 8) continue;
             double dx = p.X < r.Left + r.Width / 2 ? Math.Abs(p.X - r.Left) : Math.Abs(p.X - r.Right);
@@ -245,10 +293,11 @@ public sealed class PageGrid : ScrollViewer
     private void ShowDrop(int index)
     {
         _dropIndex = index;
-        for (int i = 0; i < _panel.Children.Count; i++)
+        var tiles = _panel.Children.OfType<Tile>().ToList();
+        for (int i = 0; i < tiles.Count; i++)
         {
-            var t = (Tile)_panel.Children[i];
-            t.BorderThickness = i == index ? new Thickness(3, 0, 0, 0) : i == index - 1 && index == _panel.Children.Count ? new Thickness(0, 0, 3, 0) : new Thickness(0);
+            var t = tiles[i];
+            t.BorderThickness = i == index ? new Thickness(3, 0, 0, 0) : i == index - 1 && index == tiles.Count ? new Thickness(0, 0, 3, 0) : new Thickness(0);
             t.SetResourceReference(Border.BorderBrushProperty, "MeslyInfoBrush");
         }
     }

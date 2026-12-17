@@ -1,5 +1,12 @@
 # Mesly PDF Reader — Sürüm Notları
 
+## 0.9.1 (17 Aralık 2026) — Dik sayfa, en yüksek kalite, daha fazla tara
+
+* **Sayfalar her zaman dik:** yan ya da ters taranan sayfalar taramadan hemen sonra ve metin tanımadan önce otomatik dik çevrilir (kayıpsız). Görüntü ▾ → “Yönü düzelt (dik çevir)” (Ctrl+R) içe aktarılan sayfalar için; Metni düzelt ekranında elle döndürme düğmeleri.
+* **En yüksek tarama kalitesi:** varsayılan profil 600 dpi, JPEG kalitesi %98; tarayıcıdan kayıpsız (BMP/PNG) görüntü istenir. Metin tanıma 600 dpi sayfayı 300 dpi kopyada yapar (aynı doğruluk, daha hızlı), sözcük kutuları tam çözünürlüğe geri ölçeklenir.
+* **Daha fazla tara:** sayfaların sonunda kart; tıklayınca yeni sayfalar mevcutların arkasına eklenir. Altındaki yazıdan kâğıt kaynağı değiştirilir.
+* **İlk açılışta kâğıt kaynağı:** Düz çekim / Belge besleyici / Çift taraflı besleyici.
+
 ## 0.9.0 (17 Aralık 2026) — Yeni Mesly PDF: tarama + metin tanıma + OCR düzeltme
 
 Mesly PDF, NAPS2 tarzı sade bir tarama programına dönüştürüldü (NAPS2'nin kodu, adı ve görselleri kullanılmadı; işlevler sıfırdan yazıldı). Tek pencerede: tara → sayfaları düzenle → metni tanı ve düzelt → kaydet.

@@ -32,13 +32,14 @@ public sealed class ProfileDialog : DialogBase
         var source = Ui.Segmented(new[] { "Cam", "Besleyici", "Çift taraf" }, (int)p.Source);
         var color = Ui.Segmented(new[] { "Renkli", "Gri", "Siyah-beyaz" }, (int)p.Color);
         int[] dpis = { 150, 200, 300, 400, 600 };
-        var dpi = Ui.Segmented(dpis.Select(d => d == 600 ? "600 dpi" : d.ToString()).ToList(), Math.Max(0, Array.IndexOf(dpis, p.Dpi) is var k && k >= 0 ? k : 2));
+        var dpi = Ui.Segmented(dpis.Select(d => d == 600 ? "600 (en iyi)" : d.ToString()).ToList(), Array.IndexOf(dpis, p.Dpi) is var k && k >= 0 ? k : 4);
         string[] papers = { "A4", "A5", "A3", "Letter", "Legal", "Tüm alan" };
         var paper = Ui.Segmented(papers, Math.Max(0, Array.IndexOf(papers, p.Paper ?? "Tüm alan")));
         var (bView, bSl) = Ui.Slider("Parlaklık", -100, 100, p.Brightness, v => v.ToString("+0;-0;0", CultureInfo.InvariantCulture));
         var (cView, cSl) = Ui.Slider("Kontrast", -100, 100, p.Contrast, v => v.ToString("+0;-0;0", CultureInfo.InvariantCulture));
 
         var (blankRow, blank) = Ui.SwitchRow("Boş sayfaları at", "Çift taraflı taramada boş arka yüzler listeye eklenmez", p.ExcludeBlank);
+        var (rotRow, rot) = Ui.SwitchRow("Sayfayı dik çevir", "Yan ya da ters taranan sayfalar otomatik düzelir", p.AutoRotate);
         var (deskRow, desk) = Ui.SwitchRow("Eğikliği düzelt", "Yamuk taranan sayfaları düzler", p.Deskew);
         var (cropRow, crop) = Ui.SwitchRow("Kenarları kırp", "Kâğıt dışındaki tarayıcı zeminini keser", p.AutoCrop);
         var (docRow, doc) = Ui.SwitchRow("Belge düzeltme", "Gölgeyi ve kirli zemini temizler", p.DocumentCorrection);
@@ -63,7 +64,7 @@ public sealed class ProfileDialog : DialogBase
 
         var left = Ui.Col(14, Ui.Field("Profil adı", name), Ui.Field("Tarayıcı", Ui.Col(4, dev, devHint)), Ui.Field("Kaynak", source.View), Ui.Field("Renk", color.View),
             Ui.Field("Çözünürlük", dpi.View), Ui.Field("Kâğıt", paper.View), bView, cView);
-        var right = Ui.Col(2, Ui.Text("Taramadan sonra otomatik", 13, FontWeights.SemiBold), blankRow, deskRow, cropRow, docRow, ocrRow, new Border { Height = 10 }, autoRow, pathRow, example, clearRow, _err);
+        var right = Ui.Col(2, Ui.Text("Taramadan sonra otomatik", 13, FontWeights.SemiBold), blankRow, rotRow, deskRow, cropRow, docRow, ocrRow, new Border { Height = 10 }, autoRow, pathRow, example, clearRow, _err);
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) }); grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(left); Grid.SetColumn(right, 2); grid.Children.Add(right);
@@ -76,7 +77,7 @@ public sealed class ProfileDialog : DialogBase
                 Name = name.Text.Trim(), DeviceId = d?.Id ?? _p.DeviceId, DeviceName = d?.ToString() ?? _p.DeviceName,
                 Source = (ScanSource)source.Get(), Color = (ScanColorMode)color.Get(), Dpi = dpis[dpi.Get()], Paper = papers[paper.Get()],
                 Brightness = (int)bSl.Value, Contrast = (int)cSl.Value,
-                ExcludeBlank = blank.IsChecked == true, Deskew = desk.IsChecked == true, AutoCrop = crop.IsChecked == true, DocumentCorrection = doc.IsChecked == true, Ocr = ocr.IsChecked == true,
+                ExcludeBlank = blank.IsChecked == true, AutoRotate = rot.IsChecked == true, Deskew = desk.IsChecked == true, AutoCrop = crop.IsChecked == true, DocumentCorrection = doc.IsChecked == true, Ocr = ocr.IsChecked == true,
                 AutoSave = auto.IsChecked == true, AutoSavePath = path.Text.Trim(), ClearAfterAutoSave = clear.IsChecked == true,
             };
             if (_p.AutoSave && (string.IsNullOrWhiteSpace(_p.AutoSavePath) || !Path.IsPathRooted(_p.AutoSavePath))) { ShowError(_err, "Otomatik kayıt için tam bir dosya yolu girin (ör. C:\\Taramalar\\$(nnnn).pdf)."); return false; }
