@@ -230,6 +230,7 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
         p.TextAlignment = TextAlignment.Center; p.HorizontalAlignment = HorizontalAlignment.Center;
         var scan = Ui.Primary("Tara", () => _ = Guard(() => ScanAsync(Ws.Profiles.Default)), SymbolRegular.Scan24);
         scan.Height = 44; scan.Padding = new Thickness(22, 0, 22, 0); scan.FontSize = 14;
+        var sources = BuildSourcePicker(scan);
         var pick = Ui.Secondary("Profil seç", () => { _scanMenu.PlacementTarget = scan; _scanMenu.IsOpen = true; FillScanMenu(); });
         pick.Height = 44; pick.FontSize = 14;
         var buttons = Ui.Row(12, scan, pick); buttons.HorizontalAlignment = HorizontalAlignment.Center;
@@ -239,11 +240,59 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
         var types = Ui.Muted("PDF, JPG, PNG, TIFF, BMP", 13); types.HorizontalAlignment = HorizontalAlignment.Center;
         var drop = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(14), Padding = new Thickness(24), Child = Ui.Col(4, dropText, types, pickFile) };
         drop.Res(Border.BorderBrushProperty, "MeslyBorderBrush").Res(Border.BackgroundProperty, "MeslyPanelBrush");
-        var col = Ui.Col(22, icon, Ui.Col(10, h, p), buttons, drop);
-        col.MaxWidth = 560; col.HorizontalAlignment = HorizontalAlignment.Center; col.VerticalAlignment = VerticalAlignment.Center;
+        var col = Ui.Col(22, icon, Ui.Col(10, h, p), sources, buttons, drop);
+        col.MaxWidth = 600; col.HorizontalAlignment = HorizontalAlignment.Center; col.VerticalAlignment = VerticalAlignment.Center;
         var g = new Grid(); g.Res(Panel.BackgroundProperty, "MeslyCanvasBrush");
         g.Children.Add(col);
         return g;
+    }
+
+    /// <summary>Kâğıt kaynağı seçimi (düz çekim / belge besleyici / çift taraflı besleyici); varsayılan profile yazılır.</summary>
+    private UIElement BuildSourcePicker(Button scan)
+    {
+        var defs = new (ScanSource Src, string Title, string Sub, SymbolRegular Icon)[]
+        {
+            (ScanSource.Flatbed, "Düz çekim", "Tek sayfa, cam üstünden", SymbolRegular.Scan24),
+            (ScanSource.Feeder, "Belge besleyici", "Deste halinde, tek yüz", SymbolRegular.DocumentCopy24),
+            (ScanSource.FeederDuplex, "Çift taraflı besleyici", "Deste, iki yüz birden", SymbolRegular.DocumentMultiple24),
+        };
+        var cards = new List<Border>();
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        void Paint()
+        {
+            var cur = Ws.Profiles.Default.Source;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                bool on = defs[i].Src == cur;
+                cards[i].BorderThickness = new Thickness(on ? 2 : 1);
+                cards[i].Res(Border.BorderBrushProperty, on ? "MeslyAccentBrush" : "MeslyBorderBrush").Res(Border.BackgroundProperty, on ? "MeslyAccentSoftBrush" : "MeslyPanelBrush");
+                ((SymbolIcon)((StackPanel)cards[i].Child).Children[0]).Res(ForegroundProperty, on ? "MeslyAccentBrush" : "MeslyMutedTextBrush");
+                System.Windows.Automation.AutomationProperties.SetItemStatus(cards[i], on ? "seçili" : "");
+            }
+            scan.Content = $"Tara · {defs.First(d => d.Src == cur).Title}";
+        }
+        foreach (var d in defs)
+        {
+            var title = Ui.Text(d.Title, 13, FontWeights.SemiBold); title.HorizontalAlignment = HorizontalAlignment.Center;
+            var sub = Ui.Muted(d.Sub, 12); sub.HorizontalAlignment = HorizontalAlignment.Center;
+            var ic = new SymbolIcon { Symbol = d.Icon, FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center };
+            var card = new Border { MinHeight = 76, Padding = new Thickness(12), Margin = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(10), Cursor = Cursors.Hand, Child = Ui.Col(6, ic, title, sub), Focusable = true };
+            System.Windows.Automation.AutomationProperties.SetName(card, d.Title);
+            var src = d.Src;
+            void Pick()
+            {
+                var def = Ws.Profiles.Default;
+                if (def.Source != src) { try { Ws.Profiles.Upsert(def with { Source = src }, def.Name); } catch (ArgumentException) { } }
+                Paint(); RefreshSide();
+            }
+            card.MouseLeftButtonUp += (_, _) => Pick();
+            card.KeyDown += (_, e) => { if (e.Key is Key.Space or Key.Enter) { Pick(); e.Handled = true; } };
+            cards.Add(card); grid.Children.Add(card);
+        }
+        Paint();
+        var label = Ui.Text("Kâğıt nereden taransın?", 13, FontWeights.SemiBold); label.HorizontalAlignment = HorizontalAlignment.Center;
+        grid.Margin = new Thickness(-5, 0, -5, 0);
+        return Ui.Col(10, label, grid);
     }
 
     private Border BuildBusy()
