@@ -95,6 +95,21 @@ public sealed class AppSettings
     public string? SignName { get => Get("sign.name"); set => Set("sign.name", value); }
     public string AnnotColor { get => Get("annot.color") is { Length: 7 } v ? v : "#FFE14D"; set => Set("annot.color", value); }
 
+
+    // ── Tarama uygulaması (0.9) ──
+    public string? ScanProfilesJson { get => Get("scan.profiles"); set => Set("scan.profiles", value); }
+    /// <summary>Kapatıp açınca sayfalar geri gelsin.</summary>
+    public bool KeepSession { get => GetBool("scan.keepSession", true); set => Set("scan.keepSession", value ? "1" : "0"); }
+    public int ThumbnailSize { get => Math.Clamp(GetInt("scan.thumb", 170), 110, 320); set => Set("scan.thumb", value.ToString(CultureInfo.InvariantCulture)); }
+    public bool ShowPageNumbers { get => GetBool("scan.pageNumbers", true); set => Set("scan.pageNumbers", value ? "1" : "0"); }
+    public string? PdfAuthor { get => Get("pdf.author"); set => Set("pdf.author", value); }
+    public bool PdfSinglePage { get => GetBool("pdf.singlePage", false); set => Set("pdf.singlePage", value ? "1" : "0"); }
+    public bool PdfIncludeText { get => GetBool("pdf.text", true); set => Set("pdf.text", value ? "1" : "0"); }
+    /// <summary>Kaydettikten sonra sayfaları temizle.</summary>
+    public bool ClearAfterSave { get => GetBool("save.clearAfter", false); set => Set("save.clearAfter", value ? "1" : "0"); }
+    public bool OpenAfterSave { get => GetBool("save.openAfter", false); set => Set("save.openAfter", value ? "1" : "0"); }
+    public string? BatchJson { get => Get("batch.settings"); set => Set("batch.settings", value); }
+
     /// <summary>Tüm ayarları varsayılana döndürür (belgeler ve geçmiş etkilenmez).</summary>
     public void ResetAll()
     {

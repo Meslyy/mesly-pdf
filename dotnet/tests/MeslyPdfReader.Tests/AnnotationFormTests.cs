@@ -1,12 +1,7 @@
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Validation;
-using MeslyPdfReader.Convert;
 using MeslyPdfReader.Core;
 using MeslyPdfReader.Pdf;
 using Xunit;
 using Xunit.Abstractions;
-using A = DocumentFormat.OpenXml.Drawing;
 
 namespace MeslyPdfReader.Tests;
 
@@ -177,33 +172,6 @@ public class AnnotationFormTests(ITestOutputHelper log)
         Assert.InRange(after.R, before.R - 25, before.R + 25);
     }
 
-    [Fact]
-    public async Task WritesValidEditablePptx()
-    {
-        using var doc = await PdfDocument.OpenAsync(Fx.F("convert_sample.pdf"));
-        var path = Path.Combine(Fx.TempDir(), "sunu.pptx");
-        var layouts = await PdfConverter.AnalyzeAsync(doc, Enumerable.Range(0, doc.PageCount).ToList());
-        PptxWriter.Write(path, layouts, "Hizmet Raporu");
-        using var p = PresentationDocument.Open(path, false);
-        var errors = new OpenXmlValidator(FileFormatVersions.Office2016).Validate(p).ToList();
-        foreach (var e in errors.Take(20)) log.WriteLine($"{e.Path?.XPath}: {e.Description}");
-        Assert.Empty(errors);
-        var slides = p.PresentationPart!.SlideParts.ToList();
-        Assert.Equal(doc.PageCount, slides.Count);
-        var text = string.Join("\n", slides[0].Slide.Descendants<A.Text>().Select(x => x.Text));
-        Assert.Contains("Hizmet Raporu 2026", text);
-        Assert.Contains("ığüşöç İĞÜŞÖÇ", text);
-        Assert.Contains("3.437,50", text);
-        Assert.Single(slides[0].Slide.Descendants<A.Table>());
-        Assert.NotEmpty(slides[0].ImageParts);
-        // Slayt boyutu = sayfa boyutu
-        var size = p.PresentationPart.Presentation.SlideSize!;
-        Assert.InRange(size.Cx!.Value, (int)Math.Round(doc.GetPageSize(0).Width * 12700) - 2000, (int)Math.Round(doc.GetPageSize(0).Width * 12700) + 2000);
-    }
-}
-
-public class TransparentImageTests
-{
     [Fact]
     public async Task TransparentSignatureDoesNotCoverText()
     {

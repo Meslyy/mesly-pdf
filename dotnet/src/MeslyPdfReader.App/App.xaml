@@ -11,13 +11,6 @@
                 <ui:ControlsDictionary />
                 <ResourceDictionary Source="Themes/Mesly.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <local:BoolInvertConverter x:Key="BoolInvert" />
-            <local:NullToCollapsedConverter x:Key="NullToCollapsed" />
-            <local:ZeroToVisibleConverter x:Key="ZeroToVisible" />
-            <local:PositiveToVisibleConverter x:Key="PositiveToVisible" />
-            <local:EqualsToBoolConverter x:Key="EqualsToBool" />
-            <local:EqualsToVisibilityConverter x:Key="EqualsToVis" />
-            <local:BoolToCollapsedConverter x:Key="BoolInvertVis" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

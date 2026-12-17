@@ -15,7 +15,6 @@
     <ProjectReference Include="..\..\src\MeslyPdfReader.Data\MeslyPdfReader.Data.csproj" />
     <ProjectReference Include="..\..\src\MeslyPdfReader.Ocr\MeslyPdfReader.Ocr.csproj" />
     <ProjectReference Include="..\..\src\MeslyPdfReader.Scan\MeslyPdfReader.Scan.csproj" />
-    <ProjectReference Include="..\..\src\MeslyPdfReader.Convert\MeslyPdfReader.Convert.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />

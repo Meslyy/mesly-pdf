@@ -19,8 +19,6 @@ Mesly PDF Reader yalnızca ticari dağıtıma izin veren, kaynak kodu açma zoru
 | Leptonica | 1.82.0 | Tesseract'ın görüntü kitaplığı | BSD-2-Clause benzeri Leptonica lisansı | http://www.leptonica.org |
 | tessdata_best (tur, eng) ve tessdata (osd) | — | OCR dil modelleri ve yön algılama verisi | Apache-2.0 | https://github.com/tesseract-ocr/tessdata_best · https://github.com/tesseract-ocr/tessdata |
 | Microsoft Visual C++ 2015–2022 çalışma zamanı (vcruntime140, vcruntime140_1, msvcp140) | 14.x | Tesseract DLL'lerinin bağımlılığı; yalnızca sistemde yoksa yüklenir | Microsoft Visual Studio yeniden dağıtılabilir dosya lisansı (uygulama yanında dağıtıma izin verilir) | https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files |
-| DocumentFormat.OpenXml + DocumentFormat.OpenXml.Framework | 3.5.1 | Word (.docx) ve Excel (.xlsx) dosyası yazma | MIT | https://github.com/dotnet/Open-XML-SDK |
-| System.IO.Packaging | 10.0.2 | OpenXml paket (ZIP) altyapısı | MIT | https://github.com/dotnet/runtime |
 | DejaVu Sans yazı tipi | 2.37 | Türkçe karakterli metin gömme | Bitstream Vera / Kamu malı (bkz. LICENSE-DejaVu.txt) | https://dejavu-fonts.github.io |
 
 ## Yalnızca geliştirme/test aşamasında

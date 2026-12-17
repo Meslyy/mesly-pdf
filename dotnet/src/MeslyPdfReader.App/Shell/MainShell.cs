@@ -1,0 +1,443 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using MeslyPdfReader.App.Dialogs;
+using MeslyPdfReader.App.Services;
+using MeslyPdfReader.Core;
+using MeslyPdfReader.Data;
+using MeslyPdfReader.Ocr;
+using MeslyPdfReader.Pdf;
+using MeslyPdfReader.Scan;
+using Wpf.Ui.Controls;
+using Button = Wpf.Ui.Controls.Button;
+using TextBlock = System.Windows.Controls.TextBlock;
+
+namespace MeslyPdfReader.App.Shell;
+
+/// <summary>Ana pencere: üst şerit, sayfa ızgarası, sağ panel, durum çubuğu; boşken karşılama ekranı.</summary>
+public sealed partial class MainShell : FluentWindow, IBusyHost
+{
+    public Workspace Ws { get; }
+    private readonly ThemeService _theme;
+    private readonly PageGrid _grid;
+    private readonly Grid _content = new();
+    private readonly UIElement _empty;
+    private readonly Grid _work = new();
+    private readonly StackPanel _side = new();
+    private readonly TextBlock _statusLeft = Ui.Muted(""), _statusRight = Ui.Muted(""), _notice = Ui.Muted("");
+    private readonly Button _undo, _redo;
+    private readonly Border _busy;
+    private readonly TextBlock _busyTitle = Ui.Text("", 15, FontWeights.SemiBold), _busyStatus = Ui.Muted("", 12);
+    private readonly ProgressBar _busyBar = new() { Height = 6, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 14, 0, 0) };
+    private readonly Button _busyCancel;
+    private CancellationTokenSource? _busyCts;
+    private readonly ContextMenu _scanMenu = new();
+    private bool _confirmedClose;
+
+    /// <summary>Öz test: kapanışta soru sorulmasın.</summary>
+    public bool SkipExitPrompt { get => _confirmedClose; set => _confirmedClose = value; }
+
+    public MainShell(Workspace ws, ThemeService theme)
+    {
+        Ws = ws; _theme = theme;
+        ws.Busy = this;
+        Title = "Mesly PDF";
+        Width = 1360; Height = 860; MinWidth = 980; MinHeight = 620;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ExtendsContentIntoTitleBar = true;
+        WindowBackdropType = WindowBackdropType.Mica;
+        this.Res(BackgroundProperty, "MeslyCanvasBrush");
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        UseLayoutRounding = true;
+        Icon = ImageCodec.LoadAppImage("Assets/icon_256.png");
+
+        _grid = new PageGrid(ws);
+        _grid.OpenRequested += i => OpenViewer(i);
+        _grid.FilesDropped += async (files, at) => await Guard(() => ImportAsync(files, at));
+        _grid.TileMenu = BuildTileMenu();
+
+        _undo = Ui.IconButton(SymbolRegular.ArrowUndo20, "Geri al (Ctrl+Z)", () => ws.Session.Undo());
+        _redo = Ui.IconButton(SymbolRegular.ArrowRedo20, "Yinele (Ctrl+Y)", () => ws.Session.Redo());
+        _busyCancel = Ui.Secondary("İptal", () => _busyCts?.Cancel());
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });  // başlık çubuğu
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });  // şerit
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });  // durum
+        var tb = new TitleBar { Title = "Mesly PDF", Icon = new ImageIcon { Source = ImageCodec.LoadAppImage("Assets/mark_64.png"), Width = 16, Height = 16 } };
+        root.Children.Add(tb);
+        var bar = BuildCommandBar(); Grid.SetRow(bar, 1); root.Children.Add(bar);
+
+        _work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(288) });
+        _work.Children.Add(_grid);
+        var sideBorder = new Border { Child = new ScrollViewer { Content = _side, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(16) }, BorderThickness = new Thickness(1, 0, 0, 0) };
+        sideBorder.Res(Border.BackgroundProperty, "MeslyPanelBrush").Res(Border.BorderBrushProperty, "MeslyBorderBrush");
+        Grid.SetColumn(sideBorder, 1); _work.Children.Add(sideBorder);
+
+        _empty = BuildEmpty();
+        _content.Children.Add(_work);
+        _content.Children.Add(_empty);
+        _busy = BuildBusy();
+        _content.Children.Add(_busy);
+        Grid.SetRow(_content, 2); root.Children.Add(_content);
+
+        var status = new DockPanel { Height = 28, LastChildFill = false };
+        var sb = new Border { Child = status, Padding = new Thickness(16, 0, 16, 0), BorderThickness = new Thickness(0, 1, 0, 0) };
+        sb.Res(Border.BackgroundProperty, "MeslyPanelBrush").Res(Border.BorderBrushProperty, "MeslyBorderBrush");
+        status.Children.Add(_statusLeft);
+        _notice.Margin = new Thickness(16, 0, 0, 0); status.Children.Add(_notice);
+        DockPanel.SetDock(_statusRight, Dock.Right); status.Children.Add(_statusRight);
+        Grid.SetRow(sb, 3); root.Children.Add(sb);
+        Content = root;
+
+        ws.Session.Changed += () => Dispatcher.Invoke(Refresh);
+        ws.SelectionChanged += () => Dispatcher.Invoke(RefreshSide);
+        ws.Notice += text => Dispatcher.Invoke(() => _notice.Text = text);
+        PreviewKeyDown += OnKey;
+        AllowDrop = true;
+        Drop += async (_, e) => { if (!e.Handled && e.Data.GetData(DataFormats.FileDrop) is string[] f) { e.Handled = true; await Guard(() => ImportAsync(f, null)); } };
+        Closing += OnClosing;
+        Refresh();
+    }
+
+    // ─────────────── Üst şerit ───────────────
+
+    private UIElement BuildCommandBar()
+    {
+        var scan = Ui.Primary("Tara", () => _ = Guard(() => ScanAsync(Ws.Profiles.Default)), SymbolRegular.Scan24);
+        scan.ToolTip = "Varsayılan profille tara (Ctrl+Enter)";
+        _scanMenu.Opened += (_, _) => FillScanMenu();
+        var scanSplit = Ui.Split(scan, _scanMenu, "Profil seç", ControlAppearance.Primary);
+        var import = Ui.Secondary("İçe aktar", () => _ = Guard(ImportDialogAsync), SymbolRegular.FolderOpen20, "PDF ya da görüntü dosyası ekle (Ctrl+O)");
+
+        var left = Ui.Row(8, scanSplit, import);
+
+        var rotL = Ui.IconButton(SymbolRegular.ArrowRotateCounterclockwise20, "Sola döndür", () => Ws.Rotate(-1));
+        var rotR = Ui.IconButton(SymbolRegular.ArrowRotateClockwise20, "Sağa döndür", () => Ws.Rotate(1));
+        var crop = Ui.Flat("Kırp", () => OpenCrop());
+        var image = Ui.MenuButton("Görüntü", BuildImageMenu());
+        var up = Ui.IconButton(SymbolRegular.ArrowUp20, "Yukarı taşı (Ctrl+↑)", () => Ws.MoveUp());
+        var down = Ui.IconButton(SymbolRegular.ArrowDown20, "Aşağı taşı (Ctrl+↓)", () => Ws.MoveDown());
+        var order = Ui.MenuButton("Sırala", BuildOrderMenu());
+        var ocr = Ui.Flat("Metni tanı", () => _ = Guard(() => Ws.RecognizeAsync()));
+        ocr.ToolTip = "Seçili (seçim yoksa tüm) sayfaların metnini tanı";
+        var del = Ui.IconButton(SymbolRegular.Delete20, "Sil (Delete)", () => Ws.Delete());
+        del.Res(ForegroundProperty, "MeslyDangerBrush");
+        var mid = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        mid.Children.Add(Ui.Group(rotL, rotR, crop, image));
+        mid.Children.Add(Ui.Group(up, down, order));
+        mid.Children.Add(Ui.Group(ocr, del));
+
+        var save = Ui.Primary("PDF kaydet", () => _ = Guard(() => SavePdfAsync(all: true)), SymbolRegular.Save20);
+        save.ToolTip = "Tüm sayfaları PDF olarak kaydet (Ctrl+S)";
+        var saveSplit = Ui.Split(save, BuildSaveMenu(), "Diğer kaydetme seçenekleri", ControlAppearance.Dark);
+        var settings = Ui.IconButton(SymbolRegular.Settings20, "Ayarlar", OpenSettings);
+        var right = Ui.Row(2, _undo, _redo, settings, new Border { Width = 6 }, saveSplit);
+
+        var dock = new Grid();
+        dock.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        dock.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        dock.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        dock.Children.Add(left);
+        var midScroll = new ScrollViewer { Content = mid, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(12, 0, 12, 0) };
+        Grid.SetColumn(midScroll, 1); dock.Children.Add(midScroll);
+        Grid.SetColumn(right, 2); dock.Children.Add(right);
+        var b = new Border { Child = dock, Padding = new Thickness(16, 10, 16, 10), BorderThickness = new Thickness(0, 0, 0, 1) };
+        b.Res(Border.BackgroundProperty, "MeslyPanelBrush").Res(Border.BorderBrushProperty, "MeslyBorderBrush");
+        return b;
+    }
+
+    private void FillScanMenu()
+    {
+        _scanMenu.Items.Clear();
+        var def = Ws.Profiles.Default;
+        foreach (var p in Ws.Profiles.All)
+        {
+            var prof = p;
+            var item = Ui.Item(p.Name, () => _ = Guard(() => ScanAsync(prof)), p.Name == def.Name ? "Ctrl+Enter" : null, bold: p.Name == def.Name);
+            item.ToolTip = prof.Summary;
+            _scanMenu.Items.Add(item);
+        }
+        _scanMenu.Items.Add(new Separator());
+        _scanMenu.Items.Add(Ui.Item("Toplu tarama…", () => _ = Guard(BatchScanAsync), "Ctrl+B"));
+        _scanMenu.Items.Add(Ui.Item("Sürücü penceresiyle tara", () => _ = Guard(() => ScanAsync(def with { UseDriverDialog = true }))));
+        _scanMenu.Items.Add(new Separator());
+        _scanMenu.Items.Add(Ui.Item("Yeni profil…", () => EditProfile(null)));
+        _scanMenu.Items.Add(Ui.Item("Profilleri yönet…", ManageProfiles));
+    }
+
+    private ContextMenu BuildImageMenu() => Ui.Menu(
+        Ui.Item("Eğikliği düzelt", () => _ = Guard(Ws.DeskewAsync), "Ctrl+D"),
+        Ui.Item("Özel açıyla döndür…", () => OpenAdjust(AdjustKind.Rotate)),
+        Ui.Item("Parlaklık ve kontrast…", () => OpenAdjust(AdjustKind.BrightnessContrast)),
+        Ui.Item("Siyah-beyaz…", () => OpenAdjust(AdjustKind.BlackWhite)),
+        Ui.Item("Belge düzeltme…", () => OpenAdjust(AdjustKind.DocumentCorrection)),
+        null,
+        Ui.Item("Böl: sol / sağ", () => _ = Guard(() => Ws.SplitAsync(vertical: true))),
+        Ui.Item("Böl: üst / alt", () => _ = Guard(() => Ws.SplitAsync(vertical: false))),
+        Ui.Item("Birleştir: yan yana", () => _ = Guard(() => Ws.CombineAsync(horizontal: true))),
+        Ui.Item("Birleştir: alt alta", () => _ = Guard(() => Ws.CombineAsync(horizontal: false))),
+        Ui.Item("Sıkıştır…", OpenCompress),
+        null,
+        Ui.Item("Orijinale dön", () => _ = Guard(Ws.ResetAsync)));
+
+    private ContextMenu BuildOrderMenu() => Ui.Menu(
+        Ui.Item("Elle çift taraf…", OpenDuplex),
+        Ui.Item("Ayır (tek sayfalar önde)", () => Ws.Deinterleave()),
+        null,
+        Ui.Item("Tümünü ters çevir", () => Ws.ReverseAll()),
+        Ui.Item("Seçilileri ters çevir", () => Ws.ReverseSelected()));
+
+    private ContextMenu BuildSaveMenu() => Ui.Menu(
+        Ui.Item("Tümünü PDF kaydet", () => _ = Guard(() => SavePdfAsync(all: true)), "Ctrl+S", bold: true),
+        Ui.Item("Seçilileri PDF kaydet", () => _ = Guard(() => SavePdfAsync(all: false))),
+        Ui.Item("PDF ayarlarıyla kaydet…", () => _ = Guard(() => SavePdfAsync(all: Ws.Selection.Count == 0, withSettings: true))),
+        null,
+        Ui.Item("Görüntü olarak kaydet…", () => _ = Guard(SaveImagesAsync)),
+        Ui.Item("Metni TXT kaydet…", SaveText),
+        Ui.Item("E-posta ile gönder", () => _ = Guard(EmailAsync)),
+        Ui.Item("Yazdır", () => _ = Guard(PrintAsync), "Ctrl+P"),
+        null,
+        Ui.Item("Tümünü temizle", ClearAll));
+
+    private ContextMenu BuildTileMenu() => Ui.Menu(
+        Ui.Item("Büyük görünüm", () => { if (Ws.SelectedIndices is { Count: > 0 } s) OpenViewer(s[0]); }, "Enter"),
+        Ui.Item("Metni düzelt", () => OpenOcrEditor(), "Ctrl+E"),
+        Ui.Item("Metni tanı", () => _ = Guard(() => Ws.RecognizeAsync())),
+        null,
+        Ui.Item("Sola döndür", () => Ws.Rotate(-1)),
+        Ui.Item("Sağa döndür", () => Ws.Rotate(1)),
+        Ui.Item("Kırp…", () => OpenCrop()),
+        Ui.Item("Orijinale dön", () => _ = Guard(Ws.ResetAsync)),
+        null,
+        Ui.Item("Seçilileri PDF kaydet", () => _ = Guard(() => SavePdfAsync(all: false))),
+        Ui.Item("Sil", () => Ws.Delete(), "Delete"));
+
+    // ─────────────── Boş ekran ve ilerleme ───────────────
+
+    private UIElement BuildEmpty()
+    {
+        var icon = new Border { Width = 72, Height = 72, CornerRadius = new CornerRadius(18), HorizontalAlignment = HorizontalAlignment.Center, Child = new SymbolIcon { Symbol = SymbolRegular.Scan24, FontSize = 36 } };
+        icon.Res(Border.BackgroundProperty, "MeslyAccentSoftBrush");
+        ((SymbolIcon)icon.Child).Res(ForegroundProperty, "MeslyAccentBrush");
+        var h = Ui.Text("Kâğıdı tarayıcıya koyun", 24, FontWeights.SemiBold); h.HorizontalAlignment = HorizontalAlignment.Center;
+        var p = Ui.Muted("Tara'ya basın; sayfalar burada görünür. Sıralayın, düzeltin, metni tanıtın ve aranabilir PDF olarak kaydedin.", 14, wrap: true);
+        p.TextAlignment = TextAlignment.Center; p.HorizontalAlignment = HorizontalAlignment.Center;
+        var scan = Ui.Primary("Tara", () => _ = Guard(() => ScanAsync(Ws.Profiles.Default)), SymbolRegular.Scan24);
+        scan.Height = 44; scan.Padding = new Thickness(22, 0, 22, 0); scan.FontSize = 14;
+        var pick = Ui.Secondary("Profil seç", () => { _scanMenu.PlacementTarget = scan; _scanMenu.IsOpen = true; FillScanMenu(); });
+        pick.Height = 44; pick.FontSize = 14;
+        var buttons = Ui.Row(12, scan, pick); buttons.HorizontalAlignment = HorizontalAlignment.Center;
+        var dropText = Ui.Text("ya da PDF ve görüntüleri buraya sürükleyin", 14, FontWeights.SemiBold); dropText.HorizontalAlignment = HorizontalAlignment.Center;
+        var pickFile = Ui.Flat("Dosya seç", () => _ = Guard(ImportDialogAsync)); pickFile.HorizontalAlignment = HorizontalAlignment.Center;
+        pickFile.Res(ForegroundProperty, "MeslyAccentBrush");
+        var types = Ui.Muted("PDF, JPG, PNG, TIFF, BMP", 13); types.HorizontalAlignment = HorizontalAlignment.Center;
+        var drop = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(14), Padding = new Thickness(24), Child = Ui.Col(4, dropText, types, pickFile) };
+        drop.Res(Border.BorderBrushProperty, "MeslyBorderBrush").Res(Border.BackgroundProperty, "MeslyPanelBrush");
+        var col = Ui.Col(22, icon, Ui.Col(10, h, p), buttons, drop);
+        col.MaxWidth = 560; col.HorizontalAlignment = HorizontalAlignment.Center; col.VerticalAlignment = VerticalAlignment.Center;
+        var g = new Grid(); g.Res(Panel.BackgroundProperty, "MeslyCanvasBrush");
+        g.Children.Add(col);
+        return g;
+    }
+
+    private Border BuildBusy()
+    {
+        var card = Ui.Card(Ui.Col(0, _busyTitle, _busyStatus, _busyBar, new Border { Height = 16 }, _busyCancel), new Thickness(24));
+        card.Width = 420; card.HorizontalAlignment = HorizontalAlignment.Center; card.VerticalAlignment = VerticalAlignment.Center;
+        _busyCancel.HorizontalAlignment = HorizontalAlignment.Right;
+        _busyStatus.Margin = new Thickness(0, 4, 0, 0);
+        return new Border { Background = new SolidColorBrush(Color.FromArgb(0x66, 0x16, 0x1A, 0x21)), Child = card, Visibility = Visibility.Collapsed };
+    }
+
+    private int _busyDepth;
+
+    public async Task<T> RunAsync<T>(string title, Func<IProgress<double>, IProgress<string>, CancellationToken, Task<T>> work, bool cancellable = true)
+    {
+        var cts = new CancellationTokenSource();
+        var outer = _busyCts;
+        _busyCts = cts; _busyDepth++;
+        _busyTitle.Text = title; _busyStatus.Text = ""; _busyBar.Value = 0; _busyBar.IsIndeterminate = true;
+        _busyCancel.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
+        _busy.Visibility = Visibility.Visible;
+        var progress = new Progress<double>(v => { _busyBar.IsIndeterminate = false; _busyBar.Value = Math.Clamp(v, 0, 1); });
+        var status = new Progress<string>(s => _busyStatus.Text = s);
+        try { return await work(progress, status, cts.Token); }
+        finally
+        {
+            _busyDepth--; _busyCts = outer;
+            if (_busyDepth == 0) _busy.Visibility = Visibility.Collapsed;
+            cts.Dispose();
+        }
+    }
+
+    // ─────────────── Yenileme ───────────────
+
+    private void Refresh()
+    {
+        bool empty = Ws.Pages.Count == 0;
+        _empty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        _work.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        _undo.IsEnabled = Ws.Session.CanUndo; _redo.IsEnabled = Ws.Session.CanRedo;
+        RefreshSide();
+    }
+
+    private void RefreshSide()
+    {
+        var def = Ws.Profiles.Default;
+        _statusLeft.Text = $"{def.Name} · {def.Summary}" + (Ws.Session.Dirty && Ws.Pages.Count > 0 ? "   ·   kaydedilmedi" : "");
+        int ocrDone = Ws.Pages.Count(p => p.Ocr is not null);
+        _statusRight.Text = Ws.Pages.Count == 0 ? "" : $"{Ws.Pages.Count} sayfa · {Ws.Selection.Count} seçili · Metin tanıma {ocrDone}/{Ws.Pages.Count}";
+        Title = Ws.Session.Dirty && Ws.Pages.Count > 0 ? "Mesly PDF •" : "Mesly PDF";
+
+        _side.Children.Clear();
+        var sel = Ws.SelectedPages;
+        if (Ws.Pages.Count == 0) return;
+        if (sel.Count == 1)
+        {
+            var p = sel[0];
+            int idx = Ws.Pages.IndexOf(p);
+            _side.Children.Add(Ui.Text($"Sayfa {idx + 1}", 15, FontWeights.SemiBold));
+            var mm = (w: p.DisplayWidth / (double)p.Dpi * 25.4, h: p.DisplayHeight / (double)p.Dpi * 25.4);
+            var info = Ui.Muted($"{PaperName(mm.w, mm.h)} · {p.Dpi} dpi · {(p.Format == PageImageFormat.Png ? "PNG" : "JPEG")}{(p.Edited ? " · düzenlendi" : "")}");
+            info.Margin = new Thickness(0, 2, 0, 16);
+            _side.Children.Add(info);
+            _side.Children.Add(OcrCard(p));
+        }
+        else
+        {
+            _side.Children.Add(Ui.Text(sel.Count == 0 ? $"{Ws.Pages.Count} sayfa" : $"{sel.Count} sayfa seçili", 15, FontWeights.SemiBold));
+            var hint = Ui.Muted(sel.Count == 0 ? "Komutlar seçim yokken tüm sayfalara uygulanır. Bir sayfayı seçmek için tıklayın; Ctrl ve Shift ile çoklu seçin." : "Komutlar seçili sayfalara uygulanır.", 12, wrap: true);
+            hint.Margin = new Thickness(0, 4, 0, 16);
+            _side.Children.Add(hint);
+            int review = Ws.PagesNeedingReview;
+            if (review > 0)
+            {
+                var c = Ui.Card(Ui.Col(10, Ui.Text($"{review} sayfa kontrol bekliyor", 13, FontWeights.SemiBold, "MeslyWarnTextBrush"),
+                    Ui.Primary("İlk sayfayı düzelt", () => OpenOcrEditor(Ws.Pages.FindIndex(p => p.Ocr is not null && !p.OcrChecked && OcrText.SuspiciousCount(p.Ocr) > 0)))), null, "MeslyWarnSoftBrush", "MeslyWarnBorderBrush");
+                _side.Children.Add(c);
+            }
+        }
+        var legend = Ui.Col(8, Ui.Caps("Gösterge"), Legend("MeslyAccentBrush", "Metin tanındı"), Legend("MeslyWarnBrush", "Kontrol bekliyor"), Legend("MeslyBorderBrush", "Metin tanınmadı"));
+        legend.Margin = new Thickness(0, 20, 0, 0);
+        _side.Children.Add(legend);
+        var zoom = Ui.Row(4, Ui.IconButton(SymbolRegular.ZoomOut20, "Küçük resimleri küçült", () => _grid.SetThumbSize(_grid.ThumbSize - 30)),
+            Ui.IconButton(SymbolRegular.ZoomIn20, "Küçük resimleri büyüt", () => _grid.SetThumbSize(_grid.ThumbSize + 30)));
+        zoom.Margin = new Thickness(0, 16, 0, 0);
+        _side.Children.Add(zoom);
+    }
+
+    private UIElement OcrCard(PageState p)
+    {
+        if (p.Ocr is null)
+            return Ui.Card(Ui.Col(10, Ui.Text("Metin tanınmadı", 13, FontWeights.SemiBold), Ui.Muted("Aranabilir PDF için sayfanın metnini tanıtın.", 12, wrap: true),
+                Ui.Secondary("Metni tanı", () => _ = Guard(() => Ws.RecognizeAsync(new[] { Ws.Pages.IndexOf(p) })))));
+        int sus = OcrText.SuspiciousCount(p.Ocr);
+        if (sus > 0 && !p.OcrChecked)
+        {
+            var head = new DockPanel();
+            head.Children.Add(Ui.Text("Metin tanıma", 13, FontWeights.SemiBold));
+            var count = Ui.Text($"{sus} şüpheli sözcük", 12, null, "MeslyWarnTextBrush"); count.HorizontalAlignment = HorizontalAlignment.Right; head.Children.Add(count);
+            var btn = Ui.Primary("Metni düzelt", () => OpenOcrEditor()); btn.Appearance = ControlAppearance.Dark; btn.HorizontalAlignment = HorizontalAlignment.Stretch;
+            return Ui.Card(Ui.Col(10, head, btn), null, "MeslyWarnSoftBrush", "MeslyWarnBorderBrush");
+        }
+        var open = Ui.Secondary("Metni görüntüle", () => OpenOcrEditor()); open.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return Ui.Card(Ui.Col(10, Ui.Text("Metin tanındı", 13, FontWeights.SemiBold, "MeslyAccentBrush"), Ui.Muted($"{p.Ocr.Words.Count} sözcük" + (p.OcrChecked ? " · kontrol edildi" : ""), 12), open));
+    }
+
+    private static UIElement Legend(string brush, string text)
+    {
+        var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center };
+        dot.Res(Border.BackgroundProperty, brush);
+        return Ui.Row(8, dot, Ui.Text(text, 12, null, "MeslyMutedTextBrush"));
+    }
+
+    private static string PaperName(double wmm, double hmm)
+    {
+        foreach (var ps in PaperSize.Standard)
+            if (Math.Abs(ps.WidthMm - wmm) < 6 && Math.Abs(ps.HeightMm - hmm) < 6 || Math.Abs(ps.WidthMm - hmm) < 6 && Math.Abs(ps.HeightMm - wmm) < 6) return ps.Name;
+        return $"{wmm:0}×{hmm:0} mm";
+    }
+
+    // ─────────────── Klavye ───────────────
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (_busy.Visibility == Visibility.Visible) { if (e.Key == Key.Escape) _busyCts?.Cancel(); e.Handled = true; return; }
+        if (e.OriginalSource is System.Windows.Controls.TextBox) return;
+        var m = Keyboard.Modifiers;
+        bool ctrl = m.HasFlag(ModifierKeys.Control), shift = m.HasFlag(ModifierKeys.Shift);
+        bool h = true;
+        switch (e.Key)
+        {
+            case Key.Enter when ctrl: _ = Guard(() => ScanAsync(Ws.Profiles.Default)); break;
+            case Key.B when ctrl: _ = Guard(BatchScanAsync); break;
+            case Key.O when ctrl: _ = Guard(ImportDialogAsync); break;
+            case Key.S when ctrl: _ = Guard(() => SavePdfAsync(all: true)); break;
+            case Key.P when ctrl: _ = Guard(PrintAsync); break;
+            case Key.Z when ctrl: Ws.Session.Undo(); break;
+            case Key.Y when ctrl: Ws.Session.Redo(); break;
+            case Key.A when ctrl: Ws.SelectAll(); break;
+            case Key.D when ctrl: _ = Guard(Ws.DeskewAsync); break;
+            case Key.E when ctrl: OpenOcrEditor(); break;
+            case Key.Delete: Ws.Delete(); break;
+            case Key.Escape: Ws.ClearSelection(); break;
+            case Key.Up when ctrl: Ws.MoveUp(); break;
+            case Key.Down when ctrl: Ws.MoveDown(); break;
+            case Key.Left when ctrl: Ws.Rotate(-1); break;
+            case Key.Right when ctrl: Ws.Rotate(1); break;
+            case Key.Left: _grid.MoveFocus(-1, shift); break;
+            case Key.Right: _grid.MoveFocus(1, shift); break;
+            case Key.Up: _grid.MoveFocus(-_grid.Columns, shift); break;
+            case Key.Down: _grid.MoveFocus(_grid.Columns, shift); break;
+            case Key.Enter: if (Ws.SelectedIndices is { Count: > 0 } s) OpenViewer(s[0]); break;
+            case Key.OemPlus or Key.Add when ctrl: _grid.SetThumbSize(_grid.ThumbSize + 30); break;
+            case Key.OemMinus or Key.Subtract when ctrl: _grid.SetThumbSize(_grid.ThumbSize - 30); break;
+            default: h = false; break;
+        }
+        e.Handled = h;
+    }
+
+    // ─────────────── Kapanış ───────────────
+
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        if (_confirmedClose || Ws.Pages.Count == 0 || !Ws.Session.Dirty) { Cleanup(); return; }
+        if (Ws.Settings.KeepSession) { Cleanup(); return; } // sayfalar sonraki açılışta geri gelir
+        if (!MessageDialog.Confirm("Kaydedilmemiş sayfalar", $"{Ws.Pages.Count} sayfa kaydedilmedi. Kapatırsanız silinecek.", "Kapat ve sil", "Vazgeç"))
+        { e.Cancel = true; return; }
+        _confirmedClose = true;
+        Ws.ClearAll();
+        Cleanup();
+    }
+
+    private void Cleanup()
+    {
+        if (!Ws.Settings.KeepSession) { Ws.Session.Clear(); return; }
+        try { Ws.Session.CollectGarbage(); } catch { }
+    }
+
+    // ─────────────── Hata yakalama ───────────────
+
+    /// <summary>Komutların ortak hata gösterimi: iptal sessiz, diğer hatalar açıklamasıyla gösterilir.</summary>
+    public async Task Guard(Func<Task> action)
+    {
+        try { await action(); }
+        catch (OperationCanceledException) { _notice.Text = "İşlem iptal edildi."; }
+        catch (ScanException ex) { MessageDialog.Show("Tarama yapılamadı", ex.Message, MessageKind.Error); }
+        catch (OcrException ex) { MessageDialog.Show("Metin tanınamadı", ex.Message, MessageKind.Error); }
+        catch (PdfException ex) { MessageDialog.Show("PDF işlemi yapılamadı", ex.Message, MessageKind.Error); }
+        catch (IOException ex) { MessageDialog.Show("Dosya işlemi yapılamadı", ex.Message, MessageKind.Error); }
+        catch (UnauthorizedAccessException ex) { MessageDialog.Show("Erişim reddedildi", ex.Message, MessageKind.Error); }
+        catch (Exception ex)
+        {
+            Log.Error("Komut hatası", ex);
+            MessageDialog.Show("Beklenmeyen hata", ex.Message, MessageKind.Error, ex.ToString());
+        }
+    }
+}

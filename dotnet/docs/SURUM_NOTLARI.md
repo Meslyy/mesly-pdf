@@ -1,5 +1,45 @@
 # Mesly PDF Reader — Sürüm Notları
 
+## 0.9.0 (17 Aralık 2026) — Yeni Mesly PDF: tarama + metin tanıma + OCR düzeltme
+
+Mesly PDF, NAPS2 tarzı sade bir tarama programına dönüştürüldü (NAPS2'nin kodu, adı ve görselleri kullanılmadı; işlevler sıfırdan yazıldı). Tek pencerede: tara → sayfaları düzenle → metni tanı ve düzelt → kaydet.
+
+### Yeni arayüz
+* Tek şerit: **Tara ▾** (profiller, toplu tarama, sürücü penceresi) · İçe aktar · döndür / kırp / **Görüntü ▾** · taşı / **Sırala ▾** · Metni tanı / sil · geri al / yinele / ayarlar · **PDF kaydet ▾**.
+* Sayfa ızgarası: tıkla, Ctrl/Shift ile çoklu seçim, sürükleyip sırala, dosya bırak, çift tıkla büyük görünüm. Her sayfanın altında metin durumu (yeşil tanındı, sarı kontrol bekliyor, gri tanınmadı).
+* Petrol yeşili açık/koyu tema; ilk açılışta karşılama ekranı; alt durum çubuğu.
+
+### Tarama
+* WIA tarayıcılar: cam, besleyici, çift taraflı besleyici; renkli/gri/siyah-beyaz; 150–600 dpi; kâğıt boyutu; parlaklık/kontrast.
+* **Profiller:** birden çok profil, varsayılan profil, kopyala/sil/sırala.
+* Taramadan sonra otomatik: boş sayfaları at, eğikliği düzelt, kenarları kırp, belge düzeltme, metni tanı, **otomatik kaydet** ($(YYYY) $(MM) $(DD) $(nnnn) yer tutucularıyla).
+* **Toplu tarama:** tek tarama, her taramada sor ya da süreyle; listeye yükle, tek dosya ya da her tarama ayrı dosya.
+* Kâğıt sıkışırsa o ana kadar taranan sayfalar korunur.
+
+### Sayfa düzenleme
+* Döndürme kayıpsız (JPEG yeniden sıkıştırılmaz), özel açıyla döndürme, eğiklik düzeltme, kırpma (tutamaçlı + otomatik), parlaklık/kontrast, siyah-beyaz, belge düzeltme, böl, birleştir, sıkıştır, **orijinale dön**.
+* Sırala: yukarı/aşağı, sürükle-bırak, **elle çift taraf** (ön yüzler + ters sıradaki arka yüzler), ayır, ters çevir.
+* Her şey **geri alınabilir** (Ctrl+Z / Ctrl+Y). Program kapanıp açılınca sayfalar geri gelir (Ayarlar → Oturumu koru).
+
+### Metin tanıma ve düzeltme (yeni)
+* PP-OCRv6 + Tesseract karma motor, Türkçe + İngilizce; her şey bu bilgisayarda çalışır.
+* **Metni düzelt ekranı:** şüpheli sözcükler sayfada sarı kutuyla işaretlenir; seçili sözcüğün sayfadaki görüntüsü büyütülmüş gösterilir; F3 sonraki şüpheli, Enter kabul, belgede güvenle okunmuş sözcüklerden öneriler, bu sayfada / tüm sayfalarda bul-değiştir, sayfayı onayla, TXT kaydet.
+* Düzeltmeler kaydedilen PDF'in **aranabilir metin katmanına** yazılır.
+
+### Kaydetme ve paylaşma
+* Aranabilir PDF (tümü / seçililer), PDF ayarları: başlık, yazar, konu, anahtar sözcükler, açma ve izin parolası, yazdırma/kopyalama/değiştirme izinleri, her sayfa ayrı PDF.
+* Görüntü olarak: JPEG, PNG, BMP (numaralı dosyalar) ve çok sayfalı TIFF; metni TXT.
+* E-posta: varsayılan e-posta programında ekli yeni ileti açılır (Mesly PDF hiçbir sunucuya bağlanmaz). Yazdır.
+
+### Kaldırılanlar
+PDF görüntüleyici ve içerik düzenleyici, açıklama/imza/form, kitaplık ve ana sayfa, Word/Excel/PowerPoint dönüştürme (MeslyPdfReader.Convert projesi ve DocumentFormat.OpenXml bağımlılığı), toplu dönüştürme, güncelleme denetimi.
+
+### Bilinen sınırlar
+* Yalnız WIA sürücüleri (TWAIN ve ağ/AirScan tarayıcıları henüz yok).
+* Gerçek tarayıcıyla bu ortamda deneme yapılamadı; CI'da tarayıcı yokken tarama listesinin takılmadan döndüğü sınanır. İlk taramada sorun olursa günlük dosyası: %LOCALAPPDATA%\Mesly\PdfReader\logs.
+* Hue/doygunluk, keskinleştirme, harici düzenleyici, komut satırı ve ek OCR dili indirme kullanıcı kararıyla çıkarıldı.
+
+
 ## 0.8.1 (18 Kasım 2026) — PDF → Word / Excel / PowerPoint dönüştürme kalitesi
 
 Gerçek belgelerle (LaTeX, Google Docs, LibreOffice, iki sütunlu makale, Türkçe rapor) PDF → Word çıktısı LibreOffice'te işlenip özgün sayfayla yan yana karşılaştırılarak bulunan hatalar giderildi.

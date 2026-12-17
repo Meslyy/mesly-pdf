@@ -6,8 +6,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MeslyPdfReader.App.Dialogs;
 using MeslyPdfReader.App.Services;
-using MeslyPdfReader.App.ViewModels;
-using MeslyPdfReader.App.Views;
+using MeslyPdfReader.App.Shell;
 using MeslyPdfReader.Data;
 using MeslyPdfReader.Pdf;
 using Microsoft.Extensions.DependencyInjection;
@@ -99,17 +98,19 @@ public partial class App : Application
         sc.AddSingleton(db);
         sc.AddSingleton(settings);
         sc.AddSingleton<ThemeService>();
-        sc.AddSingleton<RecoveryService>();
-        sc.AddSingleton<MainViewModel>();
-        sc.AddSingleton<MainWindow>();
+        sc.AddSingleton(sp => new Workspace(sp.GetRequiredService<AppSettings>(), Path.Combine(AppPaths.Root, "session")));
+        sc.AddSingleton<MainShell>();
         _services = sc.BuildServiceProvider();
 
         Services.GetRequiredService<ThemeService>().ApplyFromSettings();
         _ = Task.Run(() => AppPaths.CleanTemp(settings.TempRetentionDays));
         PdfEngine.Instance.UnhandledError += ex => Log.Error("PDF motoru", ex);
 
-        var main = Services.GetRequiredService<MainWindow>();
-        var vm = Services.GetRequiredService<MainViewModel>();
+        var ws = Services.GetRequiredService<Workspace>();
+        // Önceki oturumun sayfaları (ayar açıksa) pencere açılmadan yüklenir.
+        if (settings.KeepSession && selfTestDir is null) { try { ws.Session.Restore(); } catch (Exception ex) { Log.Warn("Oturum yüklenemedi: " + ex.Message); } }
+        else ws.Session.Clear();
+        var main = Services.GetRequiredService<MainShell>();
         MainWindow = main;
         if (benchFile is not null)
         {
@@ -140,7 +141,7 @@ public partial class App : Application
             {
                 if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
                 main.Activate();
-                await vm.OpenFilesAsync(files);
+                await main.Guard(() => main.ImportAsync(files, null));
             });
             _single.StartServer();
         }
@@ -148,18 +149,14 @@ public partial class App : Application
         if (benchFile is not null) return;
         if (selfTestDir is not null)
         {
-            var runner = new SelfTestRunner(main, vm, settings, db, selfTestDir);
+            var runner = new SelfTestRunner(main, ws, settings, selfTestDir);
             int code = await runner.RunAsync();
             Shutdown(code);
             return;
         }
 
-        await vm.OfferRecoveryAsync();
-        var files = args.Where(a => !a.StartsWith("--")).ToArray();
-        if (files.Length > 0) await vm.OpenFilesAsync(files);
-        else await vm.RestoreSessionAsync();
-        // Güncelleme denetimi açılışı geciktirmesin
-        _ = Dispatcher.BeginInvoke(async () => { await Task.Delay(4000); await vm.CheckForUpdatesAsync(manual: false); }, DispatcherPriority.ApplicationIdle);
+        var files = args.Where(a => !a.StartsWith("--") && File.Exists(a)).ToArray();
+        if (files.Length > 0) await main.Guard(() => main.ImportAsync(files, null));
     }
 
     private void InstallCrashHandlers()
@@ -170,8 +167,7 @@ public partial class App : Application
             e.Handled = true; // uygulama kapanmasın
             try
             {
-                Services.GetService<RecoveryService>()?.SaveAllAsync();
-                MessageDialog.Show("Beklenmeyen bir hata oluştu", "İşlem tamamlanamadı, ancak uygulama çalışmaya devam ediyor. Açık belgelerinizin kurtarma kopyası alındı.",
+                MessageDialog.Show("Beklenmeyen bir hata oluştu", "İşlem tamamlanamadı, ancak uygulama çalışmaya devam ediyor. Taranan sayfalar oturum klasöründe korunur.",
                     MessageKind.Error, e.Exception.ToString());
             }
             catch { }
@@ -182,7 +178,6 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try { Services.GetService<RecoveryService>()?.Dispose(); } catch { }
         _single?.Dispose();
         Log.Info("Uygulama kapandı.");
         base.OnExit(e);

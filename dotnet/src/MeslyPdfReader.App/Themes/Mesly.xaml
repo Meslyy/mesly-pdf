@@ -3,22 +3,32 @@
                     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
 
     <!-- Mesly renkleri: ThemeService açık/koyu temada bu fırçaları günceller. -->
-    <SolidColorBrush x:Key="MeslyAccentBrush" Color="#D91315" />
-    <SolidColorBrush x:Key="MeslyAccentSoftBrush" Color="#FDE7E6" />
-    <SolidColorBrush x:Key="MeslyAccentDarkBrush" Color="#B80F12" />
-    <SolidColorBrush x:Key="MeslyNavSelectedBrush" Color="#C4191A" />
-    <SolidColorBrush x:Key="MeslyCategorySelectedBrush" Color="#FCD3D1" />
+    <SolidColorBrush x:Key="MeslyAccentBrush" Color="#0E6E62" />
+    <SolidColorBrush x:Key="MeslyAccentSoftBrush" Color="#E8F3F1" />
+    <SolidColorBrush x:Key="MeslyAccentDarkBrush" Color="#0A524A" />
+    <SolidColorBrush x:Key="MeslyNavSelectedBrush" Color="#0E6E62" />
+    <SolidColorBrush x:Key="MeslyCategorySelectedBrush" Color="#D7EEEA" />
     <SolidColorBrush x:Key="MeslySubtleBrush" Color="#F3F4F6" />
     <SolidColorBrush x:Key="MeslySuccessBrush" Color="#16A34A" />
     <SolidColorBrush x:Key="MeslyStarBrush" Color="#F5A524" />
-    <SolidColorBrush x:Key="MeslyCanvasBrush" Color="#E9ECF1" />
+    <SolidColorBrush x:Key="MeslyCanvasBrush" Color="#F1F1F3" />
     <SolidColorBrush x:Key="MeslyPanelBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="MeslyChromeBrush" Color="#F6F7F9" />
     <SolidColorBrush x:Key="MeslyBorderBrush" Color="#E1E4EA" />
     <SolidColorBrush x:Key="MeslyHoverBrush" Color="#0F000000" />
-    <SolidColorBrush x:Key="MeslySelectedBrush" Color="#FDE7E6" />
+    <SolidColorBrush x:Key="MeslySelectedBrush" Color="#E8F3F1" />
     <SolidColorBrush x:Key="MeslyMutedTextBrush" Color="#6B7280" />
-    <SolidColorBrush x:Key="MeslyDropZoneBrush" Color="#FFF5F5" />
+    <SolidColorBrush x:Key="MeslyDropZoneBrush" Color="#F2F8F7" />
+    <SolidColorBrush x:Key="MeslyWarnBrush" Color="#D69200" />
+    <SolidColorBrush x:Key="MeslyWarnSoftBrush" Color="#FFF8E6" />
+    <SolidColorBrush x:Key="MeslyWarnBorderBrush" Color="#F2D58A" />
+    <SolidColorBrush x:Key="MeslyWarnTextBrush" Color="#5C3F00" />
+    <SolidColorBrush x:Key="MeslyInfoBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="MeslyInfoSoftBrush" Color="#DCE7FD" />
+    <SolidColorBrush x:Key="MeslyDangerBrush" Color="#B42318" />
+    <SolidColorBrush x:Key="MeslyTextBrush" Color="#161A21" />
+    <SolidColorBrush x:Key="MeslyPaperShadowBrush" Color="#24141820" />
+    <SolidColorBrush x:Key="MeslyStripBrush" Color="#F0F2F5" />
 
     <FontFamily x:Key="MeslyFont">Segoe UI Variable Text, Segoe UI, Arial</FontFamily>
     <FontFamily x:Key="MeslyDisplayFont">Segoe UI Variable Display, Segoe UI, Arial</FontFamily>
