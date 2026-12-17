@@ -41,8 +41,11 @@ public sealed class PageGrid : ScrollViewer
         AllowDrop = true;
         Content = _panel;
         // Boş alana tıklayınca seçim kalkar.
-        PreviewMouseLeftButtonDown += (_, e) => { if (HitTile(e.OriginalSource) is null && e.OriginalSource is not System.Windows.Controls.Primitives.ScrollBar) { Focus(); } };
-        MouseLeftButtonDown += (_, _) => { _ws.ClearSelection(); Focus(); };
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (HitTile(e.OriginalSource) is not null || IsScrollBarPart(e.OriginalSource as DependencyObject)) return;
+            _ws.ClearSelection(); Focus();
+        };
         DragOver += OnDragOver;
         DragLeave += (_, _) => ShowDrop(-1);
         Drop += OnDrop;
@@ -91,6 +94,12 @@ public sealed class PageGrid : ScrollViewer
             Ring.Width = size + 12; Ring.Height = size * 297.0 / 210 + 12;
             Width = size + 12;
         }
+    }
+
+    private static bool IsScrollBarPart(DependencyObject? d)
+    {
+        while (d is not null) { if (d is System.Windows.Controls.Primitives.ScrollBar) return true; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d); }
+        return false;
     }
 
     private static Tile? HitTile(object? src)
