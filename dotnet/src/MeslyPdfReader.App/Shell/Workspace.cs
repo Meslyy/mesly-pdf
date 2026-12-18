@@ -328,7 +328,7 @@ public sealed class Workspace
 
     public PdfExportOptions DefaultPdfOptions => new()
     {
-        Author = Settings.PdfAuthor, SinglePagePerFile = Settings.PdfSinglePage, IncludeText = Settings.PdfIncludeText,
+        Author = Settings.PdfAuthor, SinglePagePerFile = Settings.PdfSinglePage, IncludeText = Settings.PdfIncludeText, PdfA = Settings.PdfArchive,
     };
 
     public async Task<IReadOnlyList<string>> SavePdfAsync(IReadOnlyList<PageState> pages, string path, PdfExportOptions o)

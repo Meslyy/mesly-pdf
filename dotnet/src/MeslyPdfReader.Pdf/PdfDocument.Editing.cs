@@ -90,11 +90,11 @@ public sealed unsafe partial class PdfDocument
     private static string? RoleOf(nint o)
     {
         int n = Native.FPDFPageObj_CountMarks(o);
+        var buf = stackalloc ushort[64];
         for (int k = 0; k < n; k++)
         {
             var mark = Native.FPDFPageObj_GetMark(o, new CULong((uint)k));
             if (mark == 0) continue;
-            var buf = stackalloc ushort[64];
             if (Native.FPDFPageObjMark_GetName(mark, buf, new CULong(128u), out var outLen) == 0) continue;
             int chars = Math.Max(0, (int)outLen.Value / 2 - 1);
             var name = new string((char*)buf, 0, Math.Min(chars, 63));
@@ -139,14 +139,14 @@ public sealed unsafe partial class PdfDocument
     private static string? BlockTag(nint o)
     {
         int n = Native.FPDFPageObj_CountMarks(o);
+        var nb = stackalloc ushort[32];
+        var buf = stackalloc ushort[128];
         for (int k = 0; k < n; k++)
         {
             var mark = Native.FPDFPageObj_GetMark(o, new CULong((uint)k));
             if (mark == 0) continue;
-            var nb = stackalloc ushort[32];
             if (Native.FPDFPageObjMark_GetName(mark, nb, new CULong(64u), out var nl) == 0) continue;
             if (new string((char*)nb, 0, Math.Max(0, Math.Min(31, (int)nl.Value / 2 - 1))) != MarkText) continue;
-            var buf = stackalloc ushort[128];
             fixed (byte* key = BoxKey)
                 if (Native.FPDFPageObjMark_GetParamStringValue(mark, key, buf, new CULong(256u), out var len) == 0) return null;
                 else return new string((char*)buf, 0, Math.Max(0, Math.Min(127, (int)len.Value / 2 - 1)));

@@ -202,7 +202,8 @@ public sealed class PdfSettingsDialog : DialogBase
         var modify = new CheckBox { Content = "Değiştirmeye izin ver", IsChecked = o.AllowModify };
         var (singleRow, single) = Ui.SwitchRow("Her sayfa ayrı PDF", "ad_0001.pdf, ad_0002.pdf… olarak kaydeder", o.SinglePagePerFile);
         var (textRow, text) = Ui.SwitchRow("Aranabilir metni ekle", "Tanınan ve düzeltilen metin görünmez katman olarak eklenir", o.IncludeText);
-        var (rememberRow, remember) = Ui.SwitchRow("Bu ayarları hatırla", "Yazar, tek sayfa ve metin seçenekleri sonraki kayıtlarda da kullanılır (parolalar saklanmaz)", false);
+        var (pdfaRow, pdfa) = Ui.SwitchRow("Arşiv biçimi (PDF/A-2b)", "Uzun süreli saklama için; resmî kurumların istediği biçim. Parola ve izinlerle birlikte kullanılamaz.", o.PdfA);
+        var (rememberRow, remember) = Ui.SwitchRow("Bu ayarları hatırla", "Yazar, tek sayfa, metin ve PDF/A seçenekleri sonraki kayıtlarda da kullanılır (parolalar saklanmaz)", false);
         var err = Error();
         var meta = new Grid();
         meta.ColumnDefinitions.Add(new ColumnDefinition()); meta.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) }); meta.ColumnDefinitions.Add(new ColumnDefinition());
@@ -214,20 +215,31 @@ public sealed class PdfSettingsDialog : DialogBase
         var sl = Ui.Field("Açma parolası", Ui.Col(4, userPw, Hint("Boş bırakılırsa parola sorulmaz.")));
         var sr = Ui.Field("İzin parolası", Ui.Col(4, ownerPw, Hint("İzinleri değiştirmek için gerekir.")));
         sec.Children.Add(sl); Grid.SetColumn(sr, 2); sec.Children.Add(sr);
-        Body = Ui.Col(12, Ui.Caps("Belge bilgileri"), meta, Ui.Separator(false), Ui.Caps("Güvenlik"), sec, Ui.Row(16, print, copy, modify), Ui.Separator(false), singleRow, textRow, rememberRow, err);
+        var perms = Ui.Row(16, print, copy, modify);
+        var pdfaNote = Hint("PDF/A açıkken parola ve izinler kullanılmaz.");
+        void SyncPdfA()
+        {
+            bool on = pdfa.IsChecked == true;
+            sec.IsEnabled = perms.IsEnabled = !on;
+            pdfaNote.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+        pdfa.Checked += (_, _) => SyncPdfA(); pdfa.Unchecked += (_, _) => SyncPdfA();
+        SyncPdfA();
+        Body = Ui.Col(12, Ui.Caps("Belge bilgileri"), meta, Ui.Separator(false), Ui.Caps("Güvenlik"), sec, perms, pdfaNote, Ui.Separator(false), pdfaRow, singleRow, textRow, rememberRow, err);
         AddOkCancel("Kaydet…", () =>
         {
-            bool perms = print.IsChecked != true || copy.IsChecked != true || modify.IsChecked != true;
-            if (perms && string.IsNullOrEmpty(userPw.Password) && string.IsNullOrEmpty(ownerPw.Password))
+            bool archive = pdfa.IsChecked == true;
+            bool restricted = !archive && (print.IsChecked != true || copy.IsChecked != true || modify.IsChecked != true);
+            if (restricted && string.IsNullOrEmpty(userPw.Password) && string.IsNullOrEmpty(ownerPw.Password))
             { ShowError(err, "İzin kısıtları için bir izin parolası girin; yoksa kısıtlar uygulanamaz."); return false; }
             _result = new PdfExportOptions
             {
                 Title = title.Text.Trim(), Author = author.Text.Trim(), Subject = subject.Text.Trim(), Keywords = keywords.Text.Trim(),
-                UserPassword = userPw.Password, OwnerPassword = ownerPw.Password,
-                AllowPrint = print.IsChecked == true, AllowCopy = copy.IsChecked == true, AllowModify = modify.IsChecked == true,
-                SinglePagePerFile = single.IsChecked == true, IncludeText = text.IsChecked == true,
+                UserPassword = archive ? null : userPw.Password, OwnerPassword = archive ? null : ownerPw.Password,
+                AllowPrint = archive || print.IsChecked == true, AllowCopy = archive || copy.IsChecked == true, AllowModify = archive || modify.IsChecked == true,
+                SinglePagePerFile = single.IsChecked == true, IncludeText = text.IsChecked == true, PdfA = archive,
             };
-            if (remember.IsChecked == true) { settings.PdfAuthor = _result.Author; settings.PdfSinglePage = _result.SinglePagePerFile; settings.PdfIncludeText = _result.IncludeText; }
+            if (remember.IsChecked == true) { settings.PdfAuthor = _result.Author; settings.PdfSinglePage = _result.SinglePagePerFile; settings.PdfIncludeText = _result.IncludeText; settings.PdfArchive = _result.PdfA; }
             return true;
         });
     }

@@ -76,6 +76,10 @@ public class PaddleOcrTests(ITestOutputHelper log)
     }
 
     /// <summary>Her referans satırın OCR çıktısındaki en iyi eşleşmesinin ortalama benzerliği.</summary>
+    internal static double ScoreForTiers(string text) => Score(text);
+    internal static Task<BgraImage> PageForTiersAsync() => PageAsync();
+    internal static BgraImage DegradedForTiers(BgraImage img) => Degrade(img, 2, 6.0, 0.8, 0.0);
+
     private static double Score(string text)
     {
         var got = text.Split('\n').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
@@ -185,26 +189,15 @@ public class PaddleOcrTests(ITestOutputHelper log)
     }
 
     [Fact]
-    public async Task BothModelTiersLoadAndRead()
+    public void BinarizeForOcrRunsOnSmallStack()
     {
-        Need();
-        var img = Degrade(await PageAsync(), 2, 6.0, 0.8, 0.0);
-        var gray = ImageOps.ToGray(img);
-        try
-        {
-            var results = new List<(string Ver, double Score)>();
-            foreach (var accurate in new[] { false, true })
-            {
-                PaddleOcr.Accurate = accurate;
-                var page = PaddleOcr.Recognize(gray, 300, "tur+eng");
-                results.Add((PaddleOcr.Version(), Score(page.Text)));
-            }
-            foreach (var r in results) log.WriteLine($"{r.Ver}: {r.Score:P1}");
-            Assert.Contains("small", results[0].Ver);
-            Assert.Contains("medium", results[1].Ver);
-            Assert.True(results[1].Score >= results[0].Score, $"medium {results[1].Score:P1} < small {results[0].Score:P1}");
-        }
-        finally { PaddleOcr.Accurate = true; }
+        var g = new GrayImage(4960, 7016);
+        Array.Fill(g.Data, (byte)230);
+        Exception? err = null; GrayImage? r = null;
+        var t = new Thread(() => { try { r = ImageOps.BinarizeForOcr(g, 600); } catch (Exception ex) { err = ex; } }, 256 * 1024);
+        t.Start(); t.Join();
+        Assert.Null(err);
+        Assert.NotNull(r);
     }
 
     [Fact]
@@ -280,4 +273,42 @@ public class PaddleOcrTests(ITestOutputHelper log)
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => OcrService.RecognizeAsync(img, 300, "tur+eng", cts.Token, engine: OcrBackend.Advanced));
     }
+}
+
+/// <summary>Model kademesi değiştirilir; başka OCR testleriyle aynı anda çalışmaması gerekir (süren tanıma varken model değişmez).</summary>
+[CollectionDefinition("OcrModelSwitch", DisableParallelization = true)]
+public sealed class OcrModelSwitchCollection { }
+
+[Collection("OcrModelSwitch")]
+public class PaddleModelTierTests(ITestOutputHelper log)
+{
+    private static double Score(string text) => PaddleOcrTests.ScoreForTiers(text);
+
+    [Fact]
+    public async Task BothModelTiersLoadAndRead()
+    {
+        Assert.True(PaddleOcr.Unavailable() is null, PaddleOcr.Unavailable());
+        var img = PaddleOcrTests.DegradedForTiers(await PaddleOcrTests.PageForTiersAsync());
+        var gray = ImageOps.ToGray(img);
+        try
+        {
+            var results = new List<(string Ver, double Score)>();
+            foreach (var accurate in new[] { false, true })
+            {
+                PaddleOcr.Accurate = accurate;
+                var page = PaddleOcr.Recognize(gray, 300, "tur+eng");
+                results.Add((PaddleOcr.Version(), Score(page.Text)));
+            }
+            foreach (var r in results) log.WriteLine($"{r.Ver}: {r.Score:P1}");
+            Assert.Contains("small", results[0].Ver);
+            Assert.Contains("medium", results[1].Ver);
+            Assert.True(results[1].Score >= results[0].Score, $"medium {results[1].Score:P1} < small {results[0].Score:P1}");
+        }
+        finally { PaddleOcr.Accurate = true; }
+    }
+
+    /// <summary>
+    /// Windows'ta iş parçacığı yığını 1 MB'tır (Linux'ta 8 MB). Yığın taşması yakalanamaz ve programı uyarısız kapatır;
+    /// bu yüzden A4 600 dpi temizlik, Windows'tan da küçük (256 KB) yığınlı bir iş parçacığında denenir.
+    /// </summary>
 }

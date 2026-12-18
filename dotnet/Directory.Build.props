@@ -4,7 +4,9 @@
     <Company>Mesly</Company>
     <Authors>Mesly</Authors>
     <Copyright>© 2026 Mesly</Copyright>
-    <Version>0.10.1</Version>
+    <Version>0.10.2</Version>
+    <!-- Döngü içinde stackalloc: Windows'ta yığın taşması programı uyarısız kapatır. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CA2014</WarningsAsErrors>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

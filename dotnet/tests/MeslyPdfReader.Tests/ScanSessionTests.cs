@@ -302,6 +302,75 @@ public class ScanSessionTests
     }
 
     [Fact]
+    public async Task SavesPdfA2bWithXmpOutputIntentAndEmbeddedFonts()
+    {
+        var s = await SessionWithTwoPagesAsync();
+        var path = Path.Combine(Fx.TempDir(), "arşiv.pdf");
+        await Exporter.SavePdfAsync(s, s.Pages, path, new PdfExportOptions { PdfA = true, Title = "Tapu & <Ruhsat>", Author = "Ayşe Yılmaz", Keywords = "tapu" }, Fx.Font);
+
+        // Metin hâlâ aranabilir.
+        using (var doc = await PdfDocument.OpenAsync(path)) Assert.Contains("İstanbul", (await doc.GetPageTextAsync(0)).Text);
+
+        var raw = File.ReadAllBytes(path);
+        Assert.StartsWith("%PDF-1.7\n%", System.Text.Encoding.Latin1.GetString(raw, 0, 10));
+        Assert.True(raw.Skip(10).Take(4).All(b => b > 127));                                   // ikili yorum satırı
+        Assert.EndsWith("%%EOF\n", System.Text.Encoding.Latin1.GetString(raw, raw.Length - 6, 6)); // %%EOF'tan sonra en çok bir satır sonu
+
+        using var ps = PdfSharp.Pdf.IO.PdfReader.Open(path, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+        var cat = ps.Internals.Catalog;
+        Assert.DoesNotContain("/Encrypt", System.Text.Encoding.Latin1.GetString(raw));
+        Assert.NotNull(ps.Internals.FirstDocumentID);
+
+        // XMP: PDF/A kimliği, geçerli XML, Info ile aynı değerler.
+        var meta = cat.Elements.GetDictionary("/Metadata")!;
+        Assert.False(meta.Elements.ContainsKey("/Filter"));
+        var xml = System.Text.Encoding.UTF8.GetString(meta.Stream.Value);
+        var x = System.Xml.Linq.XDocument.Parse(xml[xml.IndexOf("<x:xmpmeta", StringComparison.Ordinal)..(xml.IndexOf("</x:xmpmeta>", StringComparison.Ordinal) + 12)]);
+        string V(string ns, string local) => x.Descendants(System.Xml.Linq.XName.Get(local, ns)).First().Value;
+        Assert.Equal("2", V("http://www.aiim.org/pdfa/ns/id/", "part"));
+        Assert.Equal("B", V("http://www.aiim.org/pdfa/ns/id/", "conformance"));
+        Assert.Equal("Tapu & <Ruhsat>", V("http://purl.org/dc/elements/1.1/", "title"));
+        Assert.Equal("Ayşe Yılmaz", V("http://purl.org/dc/elements/1.1/", "creator"));
+        Assert.Equal(ps.Info.Elements.GetString("/Producer"), V("http://ns.adobe.com/pdf/1.3/", "Producer"));
+        Assert.Equal("tapu", V("http://ns.adobe.com/pdf/1.3/", "Keywords"));
+        Assert.Equal(PdfA.XmpDateFromPdf(ps.Info.Elements.GetString("/CreationDate")), V("http://ns.adobe.com/xap/1.0/", "CreateDate"));
+        Assert.Equal(PdfA.XmpDateFromPdf(ps.Info.Elements.GetString("/ModDate")), V("http://ns.adobe.com/xap/1.0/", "ModifyDate"));
+
+        // Çıkış amacı: sRGB ICC profili.
+        var intent = cat.Elements.GetArray("/OutputIntents")!.Elements.GetDictionary(0)!;
+        Assert.Equal("/GTS_PDFA1", intent.Elements.GetName("/S"));
+        var icc = intent.Elements.GetDictionary("/DestOutputProfile")!;
+        Assert.Equal(3, icc.Elements.GetInteger("/N"));
+        var prof = icc.Stream.UnfilteredValue;
+        Assert.Equal(prof.Length, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(prof));
+        Assert.Equal("mntrRGB XYZ ", System.Text.Encoding.ASCII.GetString(prof, 12, 12));
+        Assert.Equal("acsp", System.Text.Encoding.ASCII.GetString(prof, 36, 4));
+
+        // Metin katmanı yazı tipi gömülü, CIDToGIDMap var.
+        var fonts = ps.Pages[0].Resources.Elements.GetDictionary("/Font")!;
+        foreach (var k in fonts.Elements.Keys)
+        {
+            var cid = fonts.Elements.GetDictionary(k)!.Elements.GetArray("/DescendantFonts")!.Elements.GetDictionary(0)!;
+            Assert.Equal("/Identity", cid.Elements.GetName("/CIDToGIDMap"));
+            var fd = cid.Elements.GetDictionary("/FontDescriptor")!;
+            Assert.True(fd.Elements.ContainsKey("/FontFile2") || fd.Elements.ContainsKey("/FontFile3"));
+        }
+
+        // PDF/A ile parola birlikte istenemez.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Exporter.SavePdfAsync(s, s.Pages, path + "2", new PdfExportOptions { PdfA = true, UserPassword = "1" }, Fx.Font));
+    }
+
+    [Fact]
+    public void SrgbProfileConvertsLikeSrgb()
+    {
+        var p = SrgbProfile.Create();
+        Assert.Equal(0x02100000, System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(p.AsSpan(8)));
+        Assert.Equal(0, p.Length % 4);
+        Assert.Equal("2026-12-18T10:22:24+03:00", PdfA.XmpDateFromPdf("D:20261218102224+03'00'"));
+        Assert.Equal("2026-12-18T10:22:24Z", PdfA.XmpDateFromPdf("D:20261218102224Z"));
+    }
+
+    [Fact]
     public async Task SavesEncryptedPdfWithMetadataAndSinglePageFiles()
     {
         var s = await SessionWithTwoPagesAsync();

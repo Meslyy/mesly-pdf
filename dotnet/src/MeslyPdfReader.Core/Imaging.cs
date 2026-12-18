@@ -92,11 +92,12 @@ public static class ImageOps
         int tile = Math.Clamp(dpi / 8, 12, 96);
         int tw = (w + tile - 1) / tile, th = (h + tile - 1) / tile;
         var bg = new float[tw * th];
+        var hist = new int[256]; // döngü dışında bir kez: döngü içi stackalloc yığını taşırıyordu (Windows'ta program kapanıyordu)
         for (int ty = 0; ty < th; ty++)
             for (int tx = 0; tx < tw; tx++)
             {
                 // Tek pikselli parlak gürültüye kapılmamak için karonun %95'lik dilimi.
-                Span<int> hist = stackalloc int[256];
+                Array.Clear(hist);
                 int n = 0;
                 for (int y = ty * tile; y < Math.Min(h, ty * tile + tile); y++)
                 {
@@ -141,7 +142,7 @@ public static class ImageOps
         }
         // 2) 3×3 ortanca süzgeç.
         var med = new byte[w * h];
-        Span<byte> k = stackalloc byte[9];
+        var k = new byte[9];
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {

@@ -20,9 +20,11 @@ public sealed record PdfExportOptions
     public bool SinglePagePerFile { get; init; }
     /// <summary>Tanınan (ve düzeltilen) metni görünmez katman olarak ekle.</summary>
     public bool IncludeText { get; init; } = true;
+    /// <summary>Uzun süreli arşiv biçimi PDF/A (şifrelemeyle birlikte kullanılamaz).</summary>
+    public bool PdfA { get; init; }
 
     public bool NeedsPostProcess => !string.IsNullOrEmpty(Title) || !string.IsNullOrEmpty(Author) || !string.IsNullOrEmpty(Subject)
-        || !string.IsNullOrEmpty(Keywords) || Encrypted;
+        || !string.IsNullOrEmpty(Keywords) || Encrypted || PdfA;
     public bool Encrypted => !string.IsNullOrEmpty(UserPassword) || !string.IsNullOrEmpty(OwnerPassword);
 }
 
@@ -44,6 +46,7 @@ public static class Exporter
         byte[] layerFont, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         if (pages.Count == 0) throw new InvalidOperationException("Kaydedilecek sayfa yok.");
+        if (o.PdfA && o.Encrypted) throw new InvalidOperationException("PDF/A belgeleri parolayla korunamaz. PDF/A ya da parola seçeneklerinden birini kapatın.");
         if (o.SinglePagePerFile && pages.Count > 1)
         {
             var written = new List<string>();
@@ -99,6 +102,7 @@ public static class Exporter
         if (!string.IsNullOrEmpty(o.Subject)) doc.Info.Subject = o.Subject;
         if (!string.IsNullOrEmpty(o.Keywords)) doc.Info.Keywords = o.Keywords;
         doc.Info.Creator = "MEBB Pdf Reader";
+        if (o.PdfA) PdfA.Apply(doc, DateTime.Now);
         if (o.Encrypted)
         {
             var sec = doc.SecuritySettings;
@@ -112,6 +116,7 @@ public static class Exporter
         var tmp2 = path + ".2";
         doc.Save(tmp2);
         doc.Close();
+        if (o.PdfA) PdfA.WriteXmpUpdate(tmp2);
         File.Move(tmp2, path, true);
     }
 

@@ -32,6 +32,7 @@ public sealed unsafe partial class PdfDocument
     public Task<(int Seen, int Changed)> CompressImagesAsync(CompressOptions o, IProgress<double>? progress = null, CancellationToken ct = default) => _engine.RunAsync(() =>
     {
         int seen = 0, changed = 0;
+        nint* pages = stackalloc nint[1];
         for (int p = 0; p < PageCount; p++)
         {
             ct.ThrowIfCancellationRequested();
@@ -62,7 +63,6 @@ public sealed unsafe partial class PdfDocument
                 }
                 if (o.Grayscale) img = ImageOps.FromGray(ImageOps.ToGray(img));
                 Native.FPDFPageObj_GetMatrix(obj, out var m);
-                var pages = stackalloc nint[1];
                 pages[0] = page;
                 if (JpegEncoderWithQuality is { } enc)
                 {

@@ -130,9 +130,9 @@ public sealed unsafe partial class PdfDocument
     {
         var list = new List<string>();
         int n = Native.FPDFImageObj_GetImageFilterCount(imageObj);
+        var buf = stackalloc byte[64];
         for (int k = 0; k < n; k++)
         {
-            var buf = stackalloc byte[64];
             var len = Native.FPDFImageObj_GetImageFilter(imageObj, k, buf, new CULong(64u));
             if (len.Value > 1 && len.Value <= 64) list.Add(Marshal.PtrToStringAnsi((nint)buf) ?? "");
         }

@@ -106,6 +106,7 @@ public sealed class AppSettings
     public bool ShowPageNumbers { get => GetBool("scan.pageNumbers", true); set => Set("scan.pageNumbers", value ? "1" : "0"); }
     public string? PdfAuthor { get => Get("pdf.author"); set => Set("pdf.author", value); }
     public bool PdfSinglePage { get => GetBool("pdf.singlePage", false); set => Set("pdf.singlePage", value ? "1" : "0"); }
+    public bool PdfArchive { get => GetBool("pdf.pdfa", false); set => Set("pdf.pdfa", value ? "1" : "0"); }
     public bool PdfIncludeText { get => GetBool("pdf.text", true); set => Set("pdf.text", value ? "1" : "0"); }
     /// <summary>Kaydettikten sonra sayfaları temizle.</summary>
     public bool ClearAfterSave { get => GetBool("save.clearAfter", false); set => Set("save.clearAfter", value ? "1" : "0"); }

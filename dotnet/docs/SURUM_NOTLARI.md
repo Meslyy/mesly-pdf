@@ -1,5 +1,11 @@
 # MEBB Pdf Reader — Sürüm Notları
 
+## 0.10.2 (18 Aralık 2026) — kapanma düzeltmesi, tarama önce, işleme sonra, PDF/A
+
+* **Düzeltildi: metin tanıma sırasında program uyarısız kapanıyordu.** 0.10.1'deki Tesseract ön temizliğinde döngü içinde yığından bellek ayrılıyordu; A4 sayfada birkaç MB'a çıkıp Windows'un 1 MB'lık iş parçacığı yığınını taşırıyordu (yığın taşması yakalanamaz, hata penceresi çıkmaz). Bellek döngü dışına alındı; 256 KB yığınla 600 dpi A4 deneyen test eklendi (eski kodda test “Stack overflow” ile çöküyor). Aynı türden 5 küçük yer daha düzeltildi ve bu hata türü (CA2014) artık derlemeyi durduruyor.
+* **Tarama önce, işleme ve metin tanıma sonra:** tarama sırasında sayfalar yalnızca diske yazılır, işlemci tarayıcıyla yarışmaz. Dik çevirme, eğiklik, boş sayfa ayıklama ve metin tanıma tarama bütünüyle bittikten sonra yapılır. Toplu taramada metin tanıma bütün taramalar bitince bir kez yapılır. Tarama iptal edilirse o ana kadar taranan sayfalar yine işlenip eklenir.
+* **PDF/A-2b ile kaydetme:** PDF ayarları › “Arşiv biçimi (PDF/A-2b)”. XMP üst verisi (Info ile birebir), sRGB renk profili (programın kendi ürettiği ICC v2), gömülü yazı tipleri; parola/izinlerle birlikte kullanılamaz (pencere bunları kapatır). Not: dosyalar yapısal testlerle denetlendi; resmî veraPDF doğrulayıcısı bu ortamda çalıştırılamadı.
+
 ## 0.10.1 (18 Aralık 2026) — daha doğru metin tanıma, “Yeni tarama”
 
 * **Tesseract artık soluk, gölgeli ve gürültülü taramaları okuyor:** sayfa önce temizleniyor (zemin aydınlığı düzleştirme, gürültü süzme, uyarlamalı siyah-beyaz). Ölçüm: Tesseract bu sayfalarda %0'dan (boş sonuç) %99,7–100'e; birleşik sonuç %97'den %99,5–100'e çıktı. Özellikle Türkçe büyük harfler (İ, Ğ, Ş) artık bozuk taramalarda da doğru geliyor.

@@ -60,34 +60,50 @@ public sealed partial class MainShell
         var resolved = await ResolveDeviceAsync(profile);
         if (resolved is null) return null;
         (profile, var deviceId) = resolved.Value;
-        var ids = new List<Guid>();
+        // Tarama sırasında sayfalar yalnızca diske yazılır (işlemci tarayıcıyla yarışmaz); dik çevirme, eğiklik,
+        // boş sayfa ve benzeri işlemler ve metin tanıma tarama bütünüyle bittikten sonra yapılır.
+        var spoolDir = Path.Combine(Path.GetTempPath(), "MEBBPdfReader", "spool", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(spoolDir);
+        var spooled = new List<(string File, ScannedFormat Format, int Dpi, int Turns)>();
         int received = 0, blank = 0;
         ScanException? stoppedBy = null;
-        await RunAsync($"Taranıyor · {profile.Name}", async (progress, status, ct) =>
+        var ids = new List<Guid>();
+        try
         {
-            // Sayfalar tarayıcıdan geldikçe sırayla işlenir; tarama işlemeyi beklemez.
-            Task chain = Task.CompletedTask;
-            object gate = new();
-            var settings = profile.ToSettings();
-            var p = profile;
-            var result = await WiaScanner.RunStaAsync(() => ScanJob.Run(new WiaScanner(), deviceId, settings, scanned =>
+            await RunAsync($"Taranıyor · {profile.Name}", async (progress, status, ct) =>
             {
-                int n = Interlocked.Increment(ref received);
-                status.Report($"{n}. sayfa alındı");
-                lock (gate)
+                var settings = profile.ToSettings();
+                var result = await WiaScanner.RunStaAsync(() => ScanJob.Run(new WiaScanner(), deviceId, settings, scanned =>
                 {
-                    chain = chain.ContinueWith(async _ =>
+                    int n = Interlocked.Increment(ref received);
+                    var file = Path.Combine(spoolDir, $"{n:D5}.bin");
+                    File.WriteAllBytes(file, scanned.Data);
+                    lock (spooled) spooled.Add((file, scanned.Format, scanned.Dpi, scanned.QuarterTurns));
+                    status.Report($"{n}. sayfa alındı");
+                }, ct));
+                stoppedBy = result.StoppedBy;
+                return 0;
+            });
+            if (spooled.Count > 0)
+            {
+                // İptal yalnız taramayı durdurur: taranmış sayfalar kaybolmasın diye işleme iptal edilmez.
+                await RunAsync("Sayfalar hazırlanıyor", async (progress, status, ct) =>
+                {
+                    for (int i = 0; i < spooled.Count; i++)
                     {
-                        var added = await Ws.AddScannedAsync(scanned, p, ct);
-                        if (added is null) Interlocked.Increment(ref blank); else lock (ids) ids.Add(added.Id);
-                    }, ct, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
-                }
-            }, ct));
-            Task last; lock (gate) last = chain;
-            await last;
-            stoppedBy = result.StoppedBy;
-            return 0;
-        });
+                        var (file, fmt, dpi, turns) = spooled[i];
+                        status.Report($"{i + 1} / {spooled.Count}. sayfa");
+                        var page = new ScannedPage { Data = await File.ReadAllBytesAsync(file), Format = fmt, Dpi = dpi, QuarterTurns = turns };
+                        var added = await Ws.AddScannedAsync(page, profile, CancellationToken.None);
+                        if (added is null) blank++; else ids.Add(added.Id);
+                        try { File.Delete(file); } catch { }
+                        progress.Report((i + 1) / (double)spooled.Count);
+                    }
+                    return 0;
+                }, cancellable: false);
+            }
+        }
+        finally { try { Directory.Delete(spoolDir, true); } catch { } }
         if (stoppedBy is { Kind: not ScanErrorKind.Cancelled } err)
             MessageDialog.Show("Tarama yarıda kaldı", $"{err.Message}\n\nO ana kadar taranan {received} sayfa listeye eklendi.", MessageKind.Warning);
         _notice.Text = received == 0 ? "Sayfa alınmadı." : $"{received} sayfa tarandı" + (blank > 0 ? $", {blank} boş sayfa atlandı." : ".");
@@ -110,6 +126,7 @@ public sealed partial class MainShell
         var o = BatchScanDialog.Show(this, Ws);
         if (o is null) return;
         var all = new List<Guid>();
+        var rounds = new List<IReadOnlyList<Guid>>();
         for (int round = 1; round <= o.Count; round++)
         {
             if (round > 1)
@@ -129,12 +146,14 @@ public sealed partial class MainShell
             }
             var ids = await ScanOnceAsync(o.Profile);
             if (ids is null) break;
-            await AfterScanAsync(o.Profile, ids, autoSave: false);
-            if (o.Output == BatchOutput.FilePerScan && ids.Count > 0) await SaveBatchAsync(o, ids);
+            rounds.Add(ids);
             all.AddRange(ids);
             if (o.Mode == BatchMode.Single) break;
         }
-        if (o.Output == BatchOutput.SingleFile && all.Count > 0) await SaveBatchAsync(o, all);
+        // Metin tanıma bütün taramalar bittikten sonra, hepsi için bir kez.
+        await AfterScanAsync(o.Profile, all, autoSave: false);
+        if (o.Output == BatchOutput.FilePerScan) foreach (var ids in rounds.Where(r => r.Count > 0)) await SaveBatchAsync(o, ids);
+        else if (o.Output == BatchOutput.SingleFile && all.Count > 0) await SaveBatchAsync(o, all);
     }
 
     private async Task SaveBatchAsync(BatchOptions o, IReadOnlyList<Guid> ids)
