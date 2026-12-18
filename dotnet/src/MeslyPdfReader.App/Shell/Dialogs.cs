@@ -293,6 +293,16 @@ public sealed class CompressDialog : DialogBase
     public static void Show(Window owner, Workspace ws, IReadOnlyList<int> indices) => new CompressDialog(owner, ws, indices).ShowDialog();
 }
 
+/// <summary>Metin tanıma ayarlarını OCR katmanına uygular (açılışta ve Ayarlar kaydedilince).</summary>
+public static class OcrSettings
+{
+    public static void Apply(AppSettings s)
+    {
+        MeslyPdfReader.Ocr.OcrService.Preferred = s.OcrEngineMode switch { 1 => MeslyPdfReader.Ocr.OcrBackend.Advanced, 2 => MeslyPdfReader.Ocr.OcrBackend.Standard, _ => MeslyPdfReader.Ocr.OcrBackend.Auto };
+        MeslyPdfReader.Ocr.PaddleOcr.Accurate = s.OcrAccurate;
+    }
+}
+
 /// <summary>Genel ayarlar.</summary>
 public sealed class SettingsDialog : DialogBase
 {
@@ -303,6 +313,7 @@ public sealed class SettingsDialog : DialogBase
         string[] langs = { "tur+eng", "tur", "eng" };
         var lang = Ui.Segmented(new[] { "Türkçe + İngilizce", "Türkçe", "İngilizce" }, Math.Max(0, Array.IndexOf(langs, s.OcrLanguages)));
         var engine = Ui.Segmented(new[] { "Otomatik", "Gelişmiş", "Tesseract" }, s.OcrEngineMode);
+        var quality = Ui.Segmented(new[] { "En yüksek doğruluk", "Hızlı" }, s.OcrAccurate ? 0 : 1);
         var (keepRow, keep) = Ui.SwitchRow("Oturumu koru", "Program kapanıp açılınca sayfalar geri gelir", s.KeepSession);
         var (numRow, num) = Ui.SwitchRow("Sayfa numaralarını göster", "Küçük resimlerin altında sıra numarası", s.ShowPageNumbers);
         var (clearRow, clear) = Ui.SwitchRow("Kaydettikten sonra temizle", "Tüm sayfalar kaydedilince liste boşaltılır", s.ClearAfterSave);
@@ -313,12 +324,14 @@ public sealed class SettingsDialog : DialogBase
             MaxHeight = 620, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = Ui.Col(14, Ui.Field("Tema", themeSeg.View), Ui.Field("Metin tanıma dili", lang.View),
                 Ui.Field("Metin tanıma motoru", Ui.Col(4, engine.View, Hint("Otomatik: PP-OCRv6 ve Tesseract birlikte çalışır. Belgeleriniz bu bilgisayardan çıkmaz."))),
+                Ui.Field("Metin tanıma kalitesi", Ui.Col(4, quality.View, Hint("En yüksek doğruluk: PP-OCRv6 medium modeli; bulanık ve soluk taramalarda daha az hata, sayfa başına yaklaşık iki kat süre. Hızlı: PP-OCRv6 small."))),
                 Ui.Separator(false), keepRow, numRow, clearRow, openRow, jView),
         };
         AddOkCancel("Kaydet", () =>
         {
             s.Theme = themeSeg.Get() switch { 1 => ThemeChoice.Light, 2 => ThemeChoice.Dark, _ => ThemeChoice.System };
-            s.OcrLanguages = langs[lang.Get()]; s.OcrEngineMode = engine.Get();
+            s.OcrLanguages = langs[lang.Get()]; s.OcrEngineMode = engine.Get(); s.OcrAccurate = quality.Get() == 0;
+            OcrSettings.Apply(s);
             s.KeepSession = keep.IsChecked == true; s.ShowPageNumbers = num.IsChecked == true; s.ClearAfterSave = clear.IsChecked == true; s.OpenAfterSave = open.IsChecked == true;
             s.JpegQuality = (int)jSl.Value;
             theme.ApplyFromSettings();

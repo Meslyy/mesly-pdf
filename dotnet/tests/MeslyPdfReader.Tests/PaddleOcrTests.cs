@@ -185,6 +185,42 @@ public class PaddleOcrTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public async Task BothModelTiersLoadAndRead()
+    {
+        Need();
+        var img = Degrade(await PageAsync(), 2, 6.0, 0.8, 0.0);
+        var gray = ImageOps.ToGray(img);
+        try
+        {
+            var results = new List<(string Ver, double Score)>();
+            foreach (var accurate in new[] { false, true })
+            {
+                PaddleOcr.Accurate = accurate;
+                var page = PaddleOcr.Recognize(gray, 300, "tur+eng");
+                results.Add((PaddleOcr.Version(), Score(page.Text)));
+            }
+            foreach (var r in results) log.WriteLine($"{r.Ver}: {r.Score:P1}");
+            Assert.Contains("small", results[0].Ver);
+            Assert.Contains("medium", results[1].Ver);
+            Assert.True(results[1].Score >= results[0].Score, $"medium {results[1].Score:P1} < small {results[0].Score:P1}");
+        }
+        finally { PaddleOcr.Accurate = true; }
+    }
+
+    [Fact]
+    public void BinarizeForOcrFlattensShadowAndKeepsInk()
+    {
+        // Soldan sağa kararan zemin (255 → 150) üzerinde 90 değerinde bir çizgi: sonuçta zemin beyaz, çizgi siyah olmalı.
+        int w = 400, h = 200;
+        var g = new GrayImage(w, h);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) g[x, y] = (byte)(255 - 105 * x / w);
+        for (int y = 95; y < 105; y++) for (int x = 20; x < 380; x++) g[x, y] = 90;
+        var b = ImageOps.BinarizeForOcr(g, 300);
+        Assert.Equal(255, b[10, 20]); Assert.Equal(255, b[390, 180]);
+        Assert.Equal(0, b[30, 100]); Assert.Equal(0, b[370, 100]);
+    }
+
+    [Fact]
     public async Task ReadsSmallText()
     {
         Need();

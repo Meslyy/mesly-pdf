@@ -28,6 +28,8 @@ public sealed class AppSettings
     /// <summary>Arayüz boyutu: 0 = otomatik (pencereye göre, afişteki oranlar), yoksa yüzde (100, 115, 130, 150).</summary>
     /// <summary>Metin tanıma motoru: 0 otomatik (hibrit), 1 yalnız gelişmiş, 2 yalnız Tesseract.</summary>
     public int OcrEngineMode { get => Math.Clamp(GetInt("ocr.engine", 0), 0, 2); set => Set("ocr.engine", value.ToString(CultureInfo.InvariantCulture)); }
+    /// <summary>Gelişmiş motor kalitesi: true en yüksek doğruluk (PP-OCRv6 medium), false hızlı (small).</summary>
+    public bool OcrAccurate { get => GetBool("ocr.accurate", true); set => Set("ocr.accurate", value ? "1" : "0"); }
     public int UiScale { get => GetInt("ui.scale", 0); set => Set("ui.scale", value.ToString(CultureInfo.InvariantCulture)); }
     public bool DarkReading { get => GetBool("view.darkReading", false); set => Set("view.darkReading", value ? "1" : "0"); }
     public bool RememberLastPage { get => GetBool("view.rememberPage", true); set => Set("view.rememberPage", value ? "1" : "0"); }

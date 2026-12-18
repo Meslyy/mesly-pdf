@@ -118,7 +118,7 @@ public sealed class ScanSession
         return true;
     }
 
-    public void MarkSaved() { Dirty = false; Changed?.Invoke(); }
+    public void MarkSaved() { Dirty = false; Persist(); Changed?.Invoke(); }
 
     /// <summary>Tüm sayfaları ve dosyaları siler (geri alınamaz).</summary>
     public void Clear()
@@ -192,7 +192,10 @@ public sealed class ScanSession
 
     // ─────────────── Kalıcılık ───────────────
 
-    private sealed record Stored(int Version, List<PageState> Pages);
+    private sealed record Stored(int Version, List<PageState> Pages, bool Saved = false);
+
+    /// <summary>Geri yüklenen oturumun son değiştiği an (yoksa null).</summary>
+    public DateTime? LastModified { get; private set; }
 
     private ImmutableList<PageState>? _pendingWrite;
     private bool _writerRunning;
@@ -232,7 +235,7 @@ public sealed class ScanSession
     {
         try
         {
-            var json = JsonSerializer.SerializeToUtf8Bytes(new Stored(1, list.ToList()), Json);
+            var json = JsonSerializer.SerializeToUtf8Bytes(new Stored(1, list.ToList(), !Dirty), Json);
             lock (_ioLock)
             {
                 var tmp = PathOf(StateFile + ".tmp");
@@ -262,7 +265,8 @@ public sealed class ScanSession
             var st = JsonSerializer.Deserialize<Stored>(File.ReadAllBytes(path), Json);
             if (st?.Pages is null) return 0;
             var ok = st.Pages.Where(p => File.Exists(PathOf(p.ImageFile)) && File.Exists(PathOf(p.OriginalFile))).ToImmutableList();
-            Pages = ok; _undo.Clear(); _redo.Clear(); Dirty = ok.Count > 0;
+            Pages = ok; _undo.Clear(); _redo.Clear(); Dirty = ok.Count > 0 && !st.Saved;
+            LastModified = File.GetLastWriteTime(path);
             Changed?.Invoke();
             return ok.Count;
         }

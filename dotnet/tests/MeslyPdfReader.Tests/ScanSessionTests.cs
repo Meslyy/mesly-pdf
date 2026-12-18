@@ -100,6 +100,14 @@ public class ScanSessionTests
         Assert.Equal(2, s2.Restore());
         Assert.Equal(new[] { b.Id, a.Id }, s2.Pages.Select(p => p.Id));
         Assert.Equal(0, s2.LoadRaw(s2.Pages[0]).Pixels[0]);
+        Assert.True(s2.Dirty);                      // kaydedilmemişti: “Yeni tarama” uyarı verir
+        Assert.NotNull(s2.LastModified);
+
+        // PDF olarak kaydedildikten sonra açılırsa sayfalar “kaydedilmiş” sayılır: uyarı gerekmez.
+        s2.MarkSaved(); s2.Flush();
+        var s3 = new ScanSession(s.Folder, new RawCodec());
+        Assert.Equal(2, s3.Restore());
+        Assert.False(s3.Dirty);
     }
 
     [Fact]

@@ -107,6 +107,7 @@ public partial class App : Application
         PdfEngine.Instance.UnhandledError += ex => Log.Error("PDF motoru", ex);
 
         var ws = Services.GetRequiredService<Workspace>();
+        if (selfTestDir is null) MeslyPdfReader.App.Shell.OcrSettings.Apply(settings);
         // Önceki oturumun sayfaları (ayar açıksa) pencere açılmadan yüklenir.
         if (settings.KeepSession && selfTestDir is null) { try { ws.Session.Restore(); } catch (Exception ex) { Log.Warn("Oturum yüklenemedi: " + ex.Message); } }
         else ws.Session.Clear();
@@ -134,6 +135,7 @@ public partial class App : Application
             };
         }
         main.Show();
+        main.ShowRestoredBanner();
 
         if (_single is not null)
         {

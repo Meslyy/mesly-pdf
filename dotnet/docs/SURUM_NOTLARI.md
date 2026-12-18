@@ -1,5 +1,12 @@
 # MEBB Pdf Reader — Sürüm Notları
 
+## 0.10.1 (18 Aralık 2026) — daha doğru metin tanıma, “Yeni tarama”
+
+* **Tesseract artık soluk, gölgeli ve gürültülü taramaları okuyor:** sayfa önce temizleniyor (zemin aydınlığı düzleştirme, gürültü süzme, uyarlamalı siyah-beyaz). Ölçüm: Tesseract bu sayfalarda %0'dan (boş sonuç) %99,7–100'e; birleşik sonuç %97'den %99,5–100'e çıktı. Özellikle Türkçe büyük harfler (İ, Ğ, Ş) artık bozuk taramalarda da doğru geliyor.
+* **PP-OCRv6 medium modeli (en yüksek doğruluk):** PaddlePaddle'ın resmî daha büyük modeli eklendi ve varsayılan yapıldı (bulanık sayfada %96,7 → %98,4). Sayfa başına süre yaklaşık iki katı; Ayarlar › Metin tanıma kalitesi › “Hızlı” ile eski small modele dönülebilir.
+* **Ayarlar › Metin tanıma motoru seçimi artık uygulanıyor** (önceki sürümlerde kaydediliyor ama kullanılmıyordu).
+* **Yeni tarama:** şeritte “Yeni tarama” (Ctrl+N) önceki sayfaları kapatıp başlangıç ekranına döner; kaydedilmemiş sayfa varsa önce sorar. Program önceki taramalarla açıldığında üstte “Önceki taramanızdan N sayfa açıldı” şeridi çıkar: “Devam et” ya da “Yeni tarama başlat”. PDF olarak kaydedilmiş oturumlar için soru sorulmaz.
+
 ## 0.10.0 (18 Aralık 2026) — MEBB Pdf Reader: yeni ad, profesyonel arayüz, belge içinde düzeltme, akıcılık
 
 * **Yeni ad:** MEBB Pdf Reader (program dosyası `MEBBPdfReader.exe`). Yeni simge (petrol yeşili zemin, belge ve tarama ışığı) ve yeni açılış ekranı. Ayarlar ve oturum korunur.

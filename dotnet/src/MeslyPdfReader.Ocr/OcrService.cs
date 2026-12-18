@@ -57,7 +57,7 @@ public static class OcrService
                         var tess = Task.Run(() =>
                         {
                             var e = Rent(languages);
-                            try { return e.Recognize(gray, dpi, ct, null); } finally { Return(e); }
+                            try { return e.Recognize(ImageOps.BinarizeForOcr(gray, dpi), dpi, ct, null); } finally { Return(e); }
                         }, ct);
                         var adv = PaddleOcr.Recognize(gray, dpi, languages, ct, progress);
                         OcrPage? t = null;
@@ -67,7 +67,7 @@ public static class OcrService
                     default:
                     {
                         var e = Rent(languages);
-                        try { return e.Recognize(gray, dpi, ct, progress); }
+                        try { return e.Recognize(ImageOps.BinarizeForOcr(gray, dpi), dpi, ct, progress); }
                         finally { Return(e); }
                     }
                 }

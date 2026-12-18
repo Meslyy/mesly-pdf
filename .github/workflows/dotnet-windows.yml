@@ -85,6 +85,22 @@ jobs:
           $ox = Join-Path $x "onnxruntime-1.22.1-cp312-cp312-win_amd64"
           Copy-Item (Join-Path $ox "onnxruntime\capi\onnxruntime.dll") (Join-Path $pd "bin")
           Copy-Item (Join-Path $ox "onnxruntime\capi\onnxruntime_providers_shared.dll") (Join-Path $pd "bin")
+          # PP-OCRv6 medium (en yüksek doğruluk): resmî PaddlePaddle ONNX depoları, sabit sürüm + SHA-256.
+          $hf = @{
+            "det_medium.onnx" = @("https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/61323801669c338b7891481ec7bac61ce31b576a/inference.onnx", "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1")
+            "rec_medium.onnx" = @("https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.onnx", "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba")
+            "rec_medium.yml"  = @("https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/50c7eacafc52fa7bcf4194e8cd08e46f8558504b/inference.yml", "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129")
+          }
+          foreach ($k in $hf.Keys) {
+            $f = Join-Path $pd $k
+            Invoke-WebRequest -Uri $hf[$k][0] -OutFile $f -UseBasicParsing
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            if ($h -ne $hf[$k][1]) { throw "SHA-256 uyuşmuyor: $k ($h)" }
+            Write-Host "Doğrulandı: $k"
+          }
+          python -m pip install --quiet pyyaml==6.0.2
+          python -c "import yaml,sys; d=yaml.safe_load(open(sys.argv[1],encoding='utf-8'))['PostProcess']['character_dict']; open(sys.argv[2],'w',encoding='utf-8',newline='\n').write('\n'.join(d))" (Join-Path $pd "rec_medium.yml") (Join-Path $pd "rec_dict.txt")
+          Remove-Item (Join-Path $pd "rec_medium.yml")
           Get-ChildItem $pd -Recurse -File | ForEach-Object { Write-Host "$($_.FullName.Substring($pd.Length)) $([math]::Round($_.Length/1MB,1)) MB" }
           "PADDLEDIR=$pd" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "MESLY_PADDLE_MODELS=$pd" | Out-File $env:GITHUB_ENV -Append -Encoding utf8

@@ -38,6 +38,8 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
     private readonly ContextMenu _scanMenu = new();
     private Slider? _zoom;
     private bool _confirmedClose;
+    private Border _restoredBar = null!;
+    private readonly TextBlock _restoredText = Ui.Text("", 13, FontWeights.SemiBold);
 
     /// <summary>Öz test: kapanışta soru sorulmasın.</summary>
     public bool SkipExitPrompt { get => _confirmedClose; set => _confirmedClose = value; }
@@ -89,7 +91,11 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
         _content.Children.Add(_empty);
         _busy = BuildBusy();
         _content.Children.Add(_busy);
-        Grid.SetRow(_content, 2); root.Children.Add(_content);
+        var contentHost = new DockPanel();
+        _restoredBar = BuildRestoredBar();
+        DockPanel.SetDock(_restoredBar, Dock.Top);
+        contentHost.Children.Add(_restoredBar); contentHost.Children.Add(_content);
+        Grid.SetRow(contentHost, 2); root.Children.Add(contentHost);
 
         var status = new DockPanel { Height = 30, LastChildFill = false };
         var sb = new Border { Child = status, Padding = new Thickness(16, 0, 16, 0), BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -127,6 +133,7 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
         var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(scan);
         left.Children.Add(new Border { Width = 6 });
+        left.Children.Add(Ui.Tool(SymbolRegular.DocumentAdd24, "Yeni tarama", NewScan, "Önceki sayfaları kapat, yeni belgeye başla (Ctrl+N)"));
         left.Children.Add(Ui.Tool(SymbolRegular.FolderOpen24, "İçe aktar", () => _ = Guard(ImportDialogAsync), "PDF ya da görüntü dosyası ekle (Ctrl+O)"));
 
         var mid = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -489,6 +496,7 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
             case Key.Enter when ctrl: _ = Guard(() => ScanAsync(Ws.Profiles.Default)); break;
             case Key.B when ctrl: _ = Guard(BatchScanAsync); break;
             case Key.O when ctrl: _ = Guard(ImportDialogAsync); break;
+            case Key.N when ctrl: NewScan(); break;
             case Key.S when ctrl: _ = Guard(() => SavePdfAsync(all: true)); break;
             case Key.P when ctrl: _ = Guard(PrintAsync); break;
             case Key.Z when ctrl: Ws.Session.Undo(); break;
@@ -513,6 +521,51 @@ public sealed partial class MainShell : FluentWindow, IBusyHost
             default: h = false; break;
         }
         e.Handled = h;
+    }
+
+    // ─────────────── Yeni tarama ───────────────
+
+    /// <summary>
+    /// Açılışta önceki oturum geri geldiyse üstte gösterilir: kullanıcı ya kaldığı yerden devam eder
+    /// ya da tek tıkla önceki sayfaları kapatıp yeni taramaya başlar.
+    /// </summary>
+    private Border BuildRestoredBar()
+    {
+        var icon = Ui.Icon(SymbolRegular.History24, 20); icon.Res(ForegroundProperty, "MeslyInfoBrush"); icon.VerticalAlignment = VerticalAlignment.Center;
+        var sub = Ui.Muted("Bunlar önceki çalışmanızdan kalan sayfalar. Yeni bir belge taramak için öncekileri kapatın.", 12);
+        var texts = Ui.Col(2, _restoredText, sub); texts.VerticalAlignment = VerticalAlignment.Center; texts.Margin = new Thickness(12, 0, 16, 0);
+        var fresh = Ui.Primary("Yeni tarama başlat", NewScan, SymbolRegular.DocumentAdd24);
+        var keep = Ui.Secondary("Devam et", () => _restoredBar.Visibility = Visibility.Collapsed);
+        var buttons = Ui.Row(8, keep, fresh); buttons.VerticalAlignment = VerticalAlignment.Center;
+        var dock = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(buttons, Dock.Right);
+        dock.Children.Add(icon); dock.Children.Add(buttons); dock.Children.Add(texts);
+        var b = new Border { Child = dock, Padding = new Thickness(20, 12, 20, 12), BorderThickness = new Thickness(0, 0, 0, 1), Visibility = Visibility.Collapsed };
+        b.Res(Border.BackgroundProperty, "MeslyInfoSoftBrush").Res(Border.BorderBrushProperty, "MeslyBorderBrush");
+        return b;
+    }
+
+    /// <summary>Program açılınca çağrılır: önceki oturumdan sayfa geldiyse şeridi gösterir.</summary>
+    public void ShowRestoredBanner()
+    {
+        if (Ws.Pages.Count == 0) return;
+        var when = Ws.Session.LastModified is { } t ? $" ({t:d MMMM HH:mm})" : "";
+        _restoredText.Text = $"Önceki taramanızdan {Ws.Pages.Count} sayfa açıldı{when}.";
+        _restoredBar.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Önceki sayfaları kapatıp başlangıç ekranına (kaynak seçimi + Tara) döner. Kaydedilmemiş sayfa varsa sorar.</summary>
+    private void NewScan()
+    {
+        if (Ws.Pages.Count > 0)
+        {
+            if (Ws.Session.Dirty && !MessageDialog.Confirm("Yeni tarama",
+                    $"Ekrandaki {Ws.Pages.Count} sayfa henüz PDF olarak kaydedilmedi. Yeni taramaya başlarsanız bu sayfalar silinir.",
+                    "Sil ve yeni başla", "Vazgeç")) return;
+            Ws.ClearAll();
+        }
+        _restoredBar.Visibility = Visibility.Collapsed;
+        _notice.Text = "Yeni tarama: kaynağı seçip Tara'ya basın.";
     }
 
     // ─────────────── Kapanış ───────────────

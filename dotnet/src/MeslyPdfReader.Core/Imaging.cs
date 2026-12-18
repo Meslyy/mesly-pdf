@@ -79,6 +79,85 @@ public static class ImageOps
         return r;
     }
 
+    /// <summary>
+    /// Tesseract için sayfa temizliği: zemin aydınlığı düzleştirilir (gölge, sararma, soluk mürekkep), 3×3 ortanca süzgeçle
+    /// tarama gürültüsü bastırılır ve Otsu eşiğiyle siyah-beyaza çevrilir. Tesseract'ın kendi küresel eşiği gölgeli ya da
+    /// gürültülü taramalarda metni zeminden ayıramayıp boş sonuç verebiliyor. Özgün görüntü değişmez.
+    /// </summary>
+    public static GrayImage BinarizeForOcr(GrayImage g, int dpi)
+    {
+        int w = g.Width, h = g.Height;
+        if (w < 8 || h < 8) return g;
+        // 1) Zemin: ~3 mm'lik karolarda en açık değer (mürekkep sayılmaz), karolar arasında yumuşatılıp çift doğrusal büyütülür.
+        int tile = Math.Clamp(dpi / 8, 12, 96);
+        int tw = (w + tile - 1) / tile, th = (h + tile - 1) / tile;
+        var bg = new float[tw * th];
+        for (int ty = 0; ty < th; ty++)
+            for (int tx = 0; tx < tw; tx++)
+            {
+                // Tek pikselli parlak gürültüye kapılmamak için karonun %95'lik dilimi.
+                Span<int> hist = stackalloc int[256];
+                int n = 0;
+                for (int y = ty * tile; y < Math.Min(h, ty * tile + tile); y++)
+                {
+                    int o = y * w;
+                    for (int x = tx * tile; x < Math.Min(w, tx * tile + tile); x++) { hist[g.Data[o + x]]++; n++; }
+                }
+                int want = n * 5 / 100, acc = 0, v = 255;
+                for (; v > 0; v--) { acc += hist[v]; if (acc > want) break; }
+                bg[ty * tw + tx] = v;
+            }
+        // Karo ızgarasında 2 kez 3×3 ortalama: tamamen yazıyla dolu karoların koyu kalmasını önler.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var nb = new float[bg.Length];
+            for (int ty = 0; ty < th; ty++)
+                for (int tx = 0; tx < tw; tx++)
+                {
+                    float mx = 0, sum = 0; int c = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int yy = ty + dy, xx = tx + dx;
+                            if (yy < 0 || xx < 0 || yy >= th || xx >= tw) continue;
+                            float b = bg[yy * tw + xx]; sum += b; c++; if (b > mx) mx = b;
+                        }
+                    nb[ty * tw + tx] = Math.Max(bg[ty * tw + tx], (sum / c + mx) / 2);
+                }
+            bg = nb;
+        }
+        var norm = new byte[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            float fy = Math.Clamp((y + 0.5f) / tile - 0.5f, 0, th - 1);
+            int y0 = (int)fy, y1 = Math.Min(th - 1, y0 + 1); float ay = fy - y0;
+            for (int x = 0; x < w; x++)
+            {
+                float fx = Math.Clamp((x + 0.5f) / tile - 0.5f, 0, tw - 1);
+                int x0 = (int)fx, x1 = Math.Min(tw - 1, x0 + 1); float ax = fx - x0;
+                float b = (bg[y0 * tw + x0] * (1 - ax) + bg[y0 * tw + x1] * ax) * (1 - ay) + (bg[y1 * tw + x0] * (1 - ax) + bg[y1 * tw + x1] * ax) * ay;
+                norm[y * w + x] = (byte)Math.Clamp(g.Data[y * w + x] * 255f / Math.Max(24f, b), 0, 255);
+            }
+        }
+        // 2) 3×3 ortanca süzgeç.
+        var med = new byte[w * h];
+        Span<byte> k = stackalloc byte[9];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                if (y == 0 || x == 0 || y == h - 1 || x == w - 1) { med[y * w + x] = norm[y * w + x]; continue; }
+                int i = 0;
+                for (int dy = -1; dy <= 1; dy++) { int o = (y + dy) * w + x; k[i++] = norm[o - 1]; k[i++] = norm[o]; k[i++] = norm[o + 1]; }
+                for (int a = 1; a < 9; a++) { byte t = k[a]; int b2 = a - 1; while (b2 >= 0 && k[b2] > t) { k[b2 + 1] = k[b2]; b2--; } k[b2 + 1] = t; }
+                med[y * w + x] = k[4];
+            }
+        // 3) Otsu eşiği (düzleştirilmiş görüntüde küresel eşik artık güvenilir).
+        var m = new GrayImage(w, h, med);
+        int thr = OtsuThreshold(m);
+        for (int i = 0; i < med.Length; i++) med[i] = med[i] <= thr ? (byte)0 : (byte)255;
+        return m;
+    }
+
     public static int OtsuThreshold(GrayImage g)
     {
         var hist = new long[256];

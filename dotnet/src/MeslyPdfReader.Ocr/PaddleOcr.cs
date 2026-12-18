@@ -22,8 +22,42 @@ public static class PaddleOcr
     public static string? FindModelDir()
     {
         foreach (var d in new[] { Environment.GetEnvironmentVariable("MESLY_PADDLE_MODELS"), Path.Combine(AppContext.BaseDirectory, "ocr", "paddle") })
-            if (!string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d!, "det.onnx")) && File.Exists(Path.Combine(d!, "rec.onnx"))) return d;
+            if (!string.IsNullOrEmpty(d) && ((File.Exists(Path.Combine(d!, "det.onnx")) && File.Exists(Path.Combine(d!, "rec.onnx"))) || HasMedium(d!))) return d;
         return null;
+    }
+
+    private static bool HasMedium(string dir) => File.Exists(Path.Combine(dir, "det_medium.onnx")) && File.Exists(Path.Combine(dir, "rec_medium.onnx"));
+    private static bool _accurate = true;
+    private static string _tier = "small";
+
+    /// <summary>
+    /// true: PP-OCRv6 medium (en yüksek doğruluk, yaklaşık iki kat yavaş); false: PP-OCRv6 small (hızlı).
+    /// Seçilen model klasörde yoksa diğeri kullanılır. Değişince modeller bir sonraki tanımada yeniden yüklenir.
+    /// </summary>
+    public static bool Accurate
+    {
+        get => _accurate;
+        // Süren bir tanıma varken modeller değiştirilmez; değişim, motor boşa çıkınca bir sonraki tanımada yapılır.
+        set { lock (Gate) { if (_accurate == value) return; _accurate = value; _reload = true; } }
+    }
+
+    private static bool _reload;
+    private static int _active;
+
+    /// <summary>Tanıma başlarken modelleri kullanıma alır (gerekirse yükler); kullanılamıyorsa nedeni döner.</summary>
+    private static string? Acquire()
+    {
+        lock (Gate)
+        {
+            if (_reload && _active == 0)
+            {
+                _reload = false; _loaded = false; _loadError = null;
+                _det?.Dispose(); _rec?.Dispose(); _det = _rec = null;
+            }
+            var why = Unavailable();
+            if (why is null) _active++;
+            return why;
+        }
     }
 
     /// <summary>Kullanılamıyorsa Türkçe neden, kullanılabiliyorsa null. Modeller ilk kullanımda belleğe alınır.</summary>
@@ -37,12 +71,20 @@ public static class PaddleOcr
             try
             {
                 int threads = Math.Clamp(Environment.ProcessorCount, 1, 8);
-                var rec = Ort.Model.Load(Path.Combine(dir, "rec.onnx"), threads);
-                if (!rec.Metadata.TryGetValue("character", out var dict) || string.IsNullOrEmpty(dict))
-                    throw new OcrException("Tanıma modelinde karakter sözlüğü yok.");
+                bool hasSmall = File.Exists(Path.Combine(dir, "det.onnx")) && File.Exists(Path.Combine(dir, "rec.onnx"));
+                bool medium = HasMedium(dir) && (_accurate || !hasSmall);
+                _tier = medium ? "medium" : "small";
+                string sfx = medium ? "_medium" : "";
+                var rec = Ort.Model.Load(Path.Combine(dir, $"rec{sfx}.onnx"), threads);
+                // Sözlük: resmî PaddlePaddle ONNX modellerinde yanında rec_dict.txt olarak gelir; RapidOCR dönüşümlerinde modelin içindedir.
+                var dictFile = Path.Combine(dir, "rec_dict.txt");
+                string? dict = rec.Metadata.TryGetValue("character", out var meta) && !string.IsNullOrEmpty(meta) ? meta
+                    : File.Exists(dictFile) ? File.ReadAllText(dictFile, System.Text.Encoding.UTF8).Replace("\r\n", "\n").TrimEnd('\n') : null;
+                if (string.IsNullOrEmpty(dict))
+                    throw new OcrException("Tanıma modelinin karakter sözlüğü (rec_dict.txt) bulunamadı.");
                 var list = dict.Split('\n').ToList();
                 _chars = new[] { "" }.Concat(list).Concat(new[] { " " }).ToArray(); // 0 = boşluk (CTC blank), sonda ' '
-                _det = Ort.Model.Load(Path.Combine(dir, "det.onnx"), threads);
+                _det = Ort.Model.Load(Path.Combine(dir, $"det{sfx}.onnx"), threads);
                 _rec = rec;
                 _loaded = true;
                 return _loadError = null;
@@ -55,7 +97,7 @@ public static class PaddleOcr
         }
     }
 
-    public static string Version() => "PP-OCRv6 (small) · ONNX Runtime 1.22";
+    public static string Version() => $"PP-OCRv6 ({_tier}) · ONNX Runtime 1.22";
 
     // ─────────────── Tespit sonucu ───────────────
 
@@ -65,7 +107,13 @@ public static class PaddleOcr
     /// <summary>Gri görüntüyü tanır. <paramref name="progress"/> 0–1.</summary>
     public static OcrPage Recognize(GrayImage img, int dpi, string languages, CancellationToken ct = default, Action<double>? progress = null)
     {
-        if (Unavailable() is { } why) throw new OcrException(why);
+        if (Acquire() is { } why) throw new OcrException(why);
+        try { return RecognizeCore(img, dpi, languages, ct, progress); }
+        finally { lock (Gate) _active--; }
+    }
+
+    private static OcrPage RecognizeCore(GrayImage img, int dpi, string languages, CancellationToken ct, Action<double>? progress)
+    {
         ct.ThrowIfCancellationRequested();
         progress?.Invoke(0.02);
         var boxes = Detect(img, ct);
