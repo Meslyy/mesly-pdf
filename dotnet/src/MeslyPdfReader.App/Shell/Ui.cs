@@ -47,6 +47,69 @@ public static class Ui
     public static Button IconButton(SymbolRegular icon, string tip, Action click) { var b = Base(null, icon, click, tip); b.Appearance = ControlAppearance.Transparent; return b; }
     public static Button Danger(string text, Action? click = null) { var b = Base(text, null, click, null); b.Appearance = ControlAppearance.Danger; return b; }
 
+    /// <summary>Şerit aracı: simge üstte, ad altta (tüm komutlarda aynı ölçü: 64×56).</summary>
+    public static Button Tool(SymbolRegular icon, string label, Action? click, string? tip = null, ContextMenu? menu = null)
+    {
+        var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        sp.Children.Add(new SymbolIcon { Symbol = icon, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center });
+        var lbl = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+        lbl.Children.Add(new TextBlock { Text = label, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (menu is not null) lbl.Children.Add(new SymbolIcon { Symbol = SymbolRegular.ChevronDown12, FontSize = 9, Margin = new Thickness(3, 2, 0, 0) });
+        sp.Children.Add(lbl);
+        var b = new Button { Appearance = ControlAppearance.Transparent, Content = sp, MinWidth = 62, Height = 56, Padding = new Thickness(8, 4, 8, 4), ToolTip = tip ?? label, VerticalAlignment = VerticalAlignment.Center };
+        System.Windows.Automation.AutomationProperties.SetName(b, label);
+        if (menu is not null) AttachMenu(b, menu);
+        else if (click is not null) b.Click += (_, _) => click();
+        return b;
+    }
+
+    /// <summary>Şeritteki gruplar arasındaki ince ayraç.</summary>
+    public static Border ToolSeparator()
+    {
+        var b = new Border { Width = 1, Height = 40, Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        b.SetResourceReference(Border.BackgroundProperty, "MeslyBorderBrush");
+        return b;
+    }
+
+    /// <summary>Vurgulu büyük eylem (Tara, PDF kaydet): simge + ad, sağında menü oku.</summary>
+    public static Border BigAction(SymbolRegular icon, string label, Action click, ContextMenu menu, string tip, string arrowTip)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new SymbolIcon { Symbol = icon, FontSize = 22, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock { Text = label, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center });
+        var main = new Button { Appearance = ControlAppearance.Primary, Content = sp, Height = 44, Padding = new Thickness(16, 0, 14, 0), CornerRadius = new CornerRadius(8, 0, 0, 8), ToolTip = tip };
+        main.Click += (_, _) => click();
+        System.Windows.Automation.AutomationProperties.SetName(main, label);
+        var arrow = new Button { Appearance = ControlAppearance.Primary, Width = 32, Height = 44, Padding = new Thickness(0), CornerRadius = new CornerRadius(0, 8, 8, 0), Margin = new Thickness(1, 0, 0, 0), Content = new SymbolIcon { Symbol = SymbolRegular.ChevronDown12, FontSize = 12 }, ToolTip = arrowTip };
+        System.Windows.Automation.AutomationProperties.SetName(arrow, arrowTip);
+        AttachMenu(arrow, menu);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(main); row.Children.Add(arrow);
+        return new Border { Child = row };
+    }
+
+    /// <summary>Etiket – değer satırı (sağ paneldeki özellikler).</summary>
+    public static Grid Property(string label, string value)
+    {
+        var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.Children.Add(Muted(label, 12.5));
+        var v = Text(value, 12.5); Grid.SetColumn(v, 1); g.Children.Add(v);
+        return g;
+    }
+
+    /// <summary>Sağ paneldeki sola hizalı eylem satırı.</summary>
+    public static Button ActionRow(SymbolRegular icon, string label, Action click)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new SymbolIcon { Symbol = icon, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock { Text = label, FontSize = 13, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        var b = new Button { Appearance = ControlAppearance.Transparent, Content = sp, Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 0, 8, 0) };
+        b.Click += (_, _) => click();
+        return b;
+    }
+
     /// <summary>Açılır menülü düğme: tıklayınca altında menü açılır.</summary>
     public static Button MenuButton(string text, ContextMenu menu, SymbolRegular? icon = null, ControlAppearance appearance = ControlAppearance.Transparent, string? tip = null)
     {

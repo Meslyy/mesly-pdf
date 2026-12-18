@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using MeslyPdfReader.App.Services;
 using MeslyPdfReader.Scan;
 
 namespace MeslyPdfReader.App.Shell;
@@ -75,30 +76,38 @@ public sealed class PageGrid : ScrollViewer
     {
         public readonly Image Image = new() { Stretch = Stretch.Uniform };
         public readonly Border Paper;
-        public readonly TextBlock Number = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        public readonly Border Dot = new() { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5), Margin = new Thickness(6, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        public readonly TextBlock Number = new() { FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        public readonly Border NumberPill;
+        /// <summary>Kâğıdın sağ üst köşesinde metin durumu rozeti.</summary>
+        public readonly Border Badge = new() { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 6, 0), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.White };
+        public readonly Wpf.Ui.Controls.SymbolIcon BadgeIcon = new() { FontSize = 12, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         public readonly Border Ring;
         public PageState State = null!;
         public string? ThumbKey;
 
         public Tile(int size)
         {
-            Paper = new Border { Child = Image, Background = Brushes.White, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = 0.18 } };
-            Ring = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2), Padding = new Thickness(4), Child = Paper };
-            var label = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
-            label.Children.Add(Number); label.Children.Add(Dot);
-            Number.SetResourceReference(TextBlock.ForegroundProperty, "MeslyTextBrush");
-            var col = new StackPanel(); col.Children.Add(Ring); col.Children.Add(label);
+            Badge.Child = BadgeIcon;
+            var paperGrid = new Grid();
+            paperGrid.Children.Add(Image); paperGrid.Children.Add(Badge);
+            // Gölge efekti yerine iki katmanlı ince kenar: çizim maliyeti yok, kâğıt yine zeminden ayrılır.
+            Paper = new Border { Child = paperGrid, Background = Brushes.White, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3) };
+            Paper.SetResourceReference(BorderBrushProperty, "MeslyBorderBrush");
+            var under = new Border { BorderThickness = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(3), Child = Paper };
+            under.SetResourceReference(BorderBrushProperty, "MeslyPaperShadowBrush");
+            Ring = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), Padding = new Thickness(6), Child = under };
+            NumberPill = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 1, 9, 2), Margin = new Thickness(0, 6, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Child = Number };
+            var col = new StackPanel(); col.Children.Add(Ring); col.Children.Add(NumberPill);
             Child = col;
-            Margin = new Thickness(8);
+            Margin = new Thickness(6, 6, 6, 10);
             Background = Brushes.Transparent; // tıklanabilir alan
             Resize(size);
         }
 
         public void Resize(int size)
         {
-            Ring.Width = size + 12; Ring.Height = size * 297.0 / 210 + 12;
-            Width = size + 12;
+            Ring.Width = size + 16; Ring.Height = size * 297.0 / 210 + 16;
+            Width = size + 16;
         }
     }
 
@@ -171,10 +180,10 @@ public sealed class PageGrid : ScrollViewer
                 if (SourceMenu?.Invoke() is { } m) { m.PlacementTarget = _addSource; m.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; m.IsOpen = true; }
             };
             var col = new StackPanel(); col.Children.Add(card); col.Children.Add(_addSource);
-            _addTile = new Border { Child = col, Margin = new Thickness(8), Background = Brushes.Transparent };
+            _addTile = new Border { Child = col, Margin = new Thickness(6, 6, 6, 10), Background = Brushes.Transparent };
         }
-        ((Border)((StackPanel)_addTile.Child).Children[0]).Width = ThumbSize + 12;
-        ((Border)((StackPanel)_addTile.Child).Children[0]).Height = ThumbSize * 297.0 / 210 + 12;
+        ((Border)((StackPanel)_addTile.Child).Children[0]).Width = ThumbSize + 16;
+        ((Border)((StackPanel)_addTile.Child).Children[0]).Height = ThumbSize * 297.0 / 210 + 16;
         RefreshAddTile();
         return _addTile;
     }
@@ -234,31 +243,62 @@ public sealed class PageGrid : ScrollViewer
         return t;
     }
 
+    private static readonly SemaphoreSlim ThumbGate = new(2);
+
     private void LoadThumb(Tile t, string key)
     {
         t.ThumbKey = key;
         if (_thumbCache.TryGetValue(key, out var cached)) { t.Image.Source = cached; return; }
-        var path = _ws.Session.PathOf(t.State.ImageFile);
-        int turns = t.State.QuarterTurns, size = ThumbSize * 2; // yüksek DPI ekranlarda keskin
-        _ = Task.Run(() =>
+        var session = _ws.Session;
+        var file = t.State.ImageFile;
+        int turns = t.State.QuarterTurns, size = Math.Max(240, ThumbSize * 2); // yüksek DPI ekranlarda keskin
+        _ = Task.Run(async () =>
         {
-            try { return File.Exists(path) ? WpfPageCodec.Thumbnail(path, turns, size) : null; }
-            catch { return null; }
+            await ThumbGate.WaitAsync();
+            try { return MakeThumb(session, file, turns, size); }
+            catch (Exception ex) { Log.Warn("Küçük resim üretilemedi: " + ex.Message); return null; }
+            finally { ThumbGate.Release(); }
         }).ContinueWith(task => Dispatcher.BeginInvoke(() =>
         {
             if (task.Result is not { } bmp || t.ThumbKey != key) return;
             if (_thumbCache.Count > 600) _thumbCache.Clear();
             _thumbCache[key] = bmp;
             t.Image.Source = bmp;
-        }));
+        }), TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Küçük resim önbellek dosyası (oturum/thumbs, en çok 640 px JPEG) bir kez üretilir; sonraki gösterimler büyük
+    /// taramayı (600 dpi PNG 30 MB'a varabilir) yeniden açmaz.
+    /// </summary>
+    private static BitmapSource? MakeThumb(ScanSession session, string imageFile, int turns, int size)
+    {
+        var src = session.PathOf(imageFile);
+        if (!File.Exists(src)) return null;
+        var thumb = session.ThumbPathOf(imageFile);
+        if (!File.Exists(thumb))
+        {
+            var bmp = WpfPageCodec.Thumbnail(src, 0, 640);
+            Directory.CreateDirectory(Path.GetDirectoryName(thumb)!);
+            var enc = new JpegBitmapEncoder { QualityLevel = 88 };
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            var tmp = thumb + ".tmp";
+            using (var fs = File.Create(tmp)) enc.Save(fs);
+            File.Move(tmp, thumb, true);
+        }
+        return WpfPageCodec.Thumbnail(thumb, turns, Math.Min(size, 640));
     }
 
     private void PaintStatus(Tile t)
     {
         var p = t.State;
-        string key = p.Ocr is null ? "MeslyBorderBrush" : p.OcrChecked || OcrText.SuspiciousCount(p.Ocr) == 0 ? "MeslyAccentBrush" : "MeslyWarnBrush";
-        t.Dot.SetResourceReference(Border.BackgroundProperty, key);
-        t.ToolTip = p.Ocr is null ? "Metin tanınmadı" : OcrText.SuspiciousCount(p.Ocr) is int n and > 0 && !p.OcrChecked ? $"{n} şüpheli sözcük" : "Metin tanındı";
+        int sus = OcrText.SuspiciousCount(p.Ocr);
+        if (p.Ocr is null) { t.Badge.Visibility = Visibility.Collapsed; t.ToolTip = "Metin tanınmadı"; return; }
+        t.Badge.Visibility = Visibility.Visible;
+        bool warn = sus > 0 && !p.OcrChecked;
+        t.Badge.SetResourceReference(Border.BackgroundProperty, warn ? "MeslyWarnBrush" : "MeslyAccentBrush");
+        t.BadgeIcon.Symbol = warn ? Wpf.Ui.Controls.SymbolRegular.Warning12 : Wpf.Ui.Controls.SymbolRegular.Checkmark12;
+        t.ToolTip = warn ? $"{sus} şüpheli sözcük — kontrol bekliyor" : "Metin tanındı";
     }
 
     private void PaintSelection()
@@ -266,9 +306,19 @@ public sealed class PageGrid : ScrollViewer
         foreach (var t in _tiles.Values)
         {
             bool sel = _ws.Selection.Contains(t.State?.Id ?? Guid.Empty);
-            if (sel) t.Ring.SetResourceReference(Border.BorderBrushProperty, "MeslyAccentBrush");
-            else t.Ring.BorderBrush = Brushes.Transparent;
-            t.Ring.Background = sel ? (Brush)FindResource("MeslyAccentSoftBrush") : Brushes.Transparent;
+            if (sel)
+            {
+                t.Ring.SetResourceReference(Border.BorderBrushProperty, "MeslyAccentBrush");
+                t.Ring.SetResourceReference(Border.BackgroundProperty, "MeslyAccentSoftBrush");
+                t.NumberPill.SetResourceReference(Border.BackgroundProperty, "MeslyAccentBrush");
+                t.Number.Foreground = Brushes.White;
+            }
+            else
+            {
+                t.Ring.BorderBrush = Brushes.Transparent; t.Ring.Background = Brushes.Transparent;
+                t.NumberPill.SetResourceReference(Border.BackgroundProperty, "MeslyStripBrush");
+                t.Number.SetResourceReference(TextBlock.ForegroundProperty, "MeslyTextBrush");
+            }
         }
     }
 

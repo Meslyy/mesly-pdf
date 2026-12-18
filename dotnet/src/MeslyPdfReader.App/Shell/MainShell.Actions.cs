@@ -239,7 +239,7 @@ public sealed partial class MainShell
             Paper = new Size(dlg.PrintableAreaWidth, dlg.PrintableAreaHeight),
             Margins = new Thickness(0),
         };
-        await RunAsync("Yazdırılıyor", (p, s, ct) => { dlg.PrintDocument(new PdfPaginator(doc, o), "Mesly PDF"); return Task.FromResult(0); }, cancellable: false);
+        await RunAsync("Yazdırılıyor", (p, s, ct) => { dlg.PrintDocument(new PdfPaginator(doc, o), "MEBB Pdf Reader"); return Task.FromResult(0); }, cancellable: false);
         _notice.Text = $"{pages.Count} sayfa yazıcıya gönderildi.";
     }
 

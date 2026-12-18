@@ -6,7 +6,7 @@ public static class LegalTexts
     public const string Eula = """
 MESLY PDF READER — SON KULLANICI LİSANS SÖZLEŞMESİ
 
-Bu sözleşme, Mesly Pdf Reader yazılımını (“Yazılım”) kuran veya kullanan kişi (“Kullanıcı”) ile Mesly arasında yapılmıştır. Yazılımı kurarak veya kullanarak bu koşulları kabul etmiş sayılırsınız.
+Bu sözleşme, MEBB Pdf Reader yazılımını (“Yazılım”) kuran veya kullanan kişi (“Kullanıcı”) ile Mesly arasında yapılmıştır. Yazılımı kurarak veya kullanarak bu koşulları kabul etmiş sayılırsınız.
 
 1. Kullanım hakkı
 Kullanıcıya, Yazılımı kendi bilgisayarlarında kişisel veya ticari amaçla kullanmak üzere münhasır olmayan, devredilemez bir kullanım hakkı verilir.

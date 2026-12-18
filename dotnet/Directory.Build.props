@@ -1,10 +1,10 @@
 <Project>
   <PropertyGroup>
-    <Product>Mesly PDF Reader</Product>
+    <Product>MEBB Pdf Reader</Product>
     <Company>Mesly</Company>
     <Authors>Mesly</Authors>
     <Copyright>© 2026 Mesly</Copyright>
-    <Version>0.9.1</Version>
+    <Version>0.10.0</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

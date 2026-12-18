@@ -98,7 +98,7 @@ public static class Exporter
         if (!string.IsNullOrEmpty(o.Author)) doc.Info.Author = o.Author;
         if (!string.IsNullOrEmpty(o.Subject)) doc.Info.Subject = o.Subject;
         if (!string.IsNullOrEmpty(o.Keywords)) doc.Info.Keywords = o.Keywords;
-        doc.Info.Creator = "Mesly PDF";
+        doc.Info.Creator = "MEBB Pdf Reader";
         if (o.Encrypted)
         {
             var sec = doc.SecuritySettings;

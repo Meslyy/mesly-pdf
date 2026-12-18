@@ -1,4 +1,4 @@
-; Mesly PDF Reader — Inno Setup 6 kurulum betiği
+; MEBB Pdf Reader — Inno Setup 6 kurulum betiği
 ; Derleme: iscc /DAppVersion=0.2.0 /DPublishDir=..\publish MeslyPdfReader.iss
 
 #ifndef AppVersion
@@ -7,8 +7,8 @@
 #ifndef PublishDir
   #define PublishDir "..\publish"
 #endif
-#define AppName "Mesly PDF Reader"
-#define AppExe "MeslyPdfReader.exe"
+#define AppName "MEBB Pdf Reader"
+#define AppExe "MEBBPdfReader.exe"
 #define ProgId "MeslyPdfReader.Document"
 
 [Setup]
@@ -31,7 +31,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\artifacts
-OutputBaseFilename=MeslyPdfReader-Setup-{#AppVersion}
+OutputBaseFilename=MEBBPdfReader-Setup-{#AppVersion}
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -45,7 +45,7 @@ LZMANumBlockThreads=4
 ChangesAssociations=yes
 CloseApplications=yes
 ; Yeniden Başlatma Yöneticisi varsayılan olarak tüm *.dll dosyalarını denetler; yalnız uygulamamızı denetlesin.
-CloseApplicationsFilter=MeslyPdfReader.exe
+CloseApplicationsFilter=MEBBPdfReader.exe
 RestartApplications=no
 ShowLanguageDialog=no
 LicenseFile=..\THIRD_PARTY_NOTICES.md
@@ -60,6 +60,10 @@ Name: "assocpdf"; Description: "PDF dosyalarını “Birlikte aç” listesine v
 [InstallDelete]
 ; Eski (çok dosyalı) sürümden kalan yönetilen DLL'leri temizle; yenileri ardından kopyalanır.
 Type: files; Name: "{app}\*.dll"
+; Eski adla (Mesly PDF Reader) kurulmuş sürümün exe'si ve kısayolları
+Type: files; Name: "{app}\MeslyPdfReader.exe"
+Type: files; Name: "{autoprograms}\Mesly PDF Reader.lnk"
+Type: files; Name: "{autodesktop}\Mesly PDF Reader.lnk"
 Type: files; Name: "{app}\*.pdb"
 Type: files; Name: "{app}\*.json"
 Type: filesandordirs; Name: "{app}\tr"
@@ -85,7 +89,7 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}"; ValueType: string;
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""; Tasks: assocpdf
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: assocpdf
 ; Gezgin sağ tık menüsü
-Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\MeslyPdfReader.Open"; ValueType: string; ValueName: ""; ValueData: "Mesly PDF Reader ile aç"; Flags: uninsdeletekey; Tasks: assocpdf
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\MeslyPdfReader.Open"; ValueType: string; ValueName: ""; ValueData: "MEBB Pdf Reader ile aç"; Flags: uninsdeletekey; Tasks: assocpdf
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\MeslyPdfReader.Open"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExe}"",0"; Tasks: assocpdf
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\MeslyPdfReader.Open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: assocpdf
 ; Windows "Varsayılan uygulamalar" kaydı

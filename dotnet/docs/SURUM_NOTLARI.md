@@ -1,4 +1,16 @@
-# Mesly PDF Reader — Sürüm Notları
+# MEBB Pdf Reader — Sürüm Notları
+
+## 0.10.0 (18 Aralık 2026) — MEBB Pdf Reader: yeni ad, profesyonel arayüz, belge içinde düzeltme, akıcılık
+
+* **Yeni ad:** MEBB Pdf Reader (program dosyası `MEBBPdfReader.exe`). Yeni simge (petrol yeşili zemin, belge ve tarama ışığı) ve yeni açılış ekranı. Ayarlar ve oturum korunur.
+* **Takılma giderildi:**
+  * Oturum kaydı (OCR metni dahil) artık arka planda ve birleştirilerek yazılıyor; önceden her işlemde arayüz diske yazmayı bekliyordu.
+  * Küçük resimler bir kez üretilip küçük JPEG olarak önbelleğe alınıyor (600 dpi taramalar her seferinde yeniden açılmıyor); aynı anda en çok iki tane üretilir.
+  * Sayfa kartlarındaki ve OCR ekranındaki gölge efektleri kaldırıldı (WPF'te yazılımla çizilip kaydırmayı yavaşlatıyordu).
+  * Metni düzelt ekranında her düzeltmede yalnız değişen sözcük yeniden çiziliyor (önce bütün kutular ve satırlar baştan kuruluyordu).
+* **Profesyonel düzen:** simgesi üstte, adı altta şerit araçları (Tara ▾ · İçe aktar | Sola · Sağa · Dik çevir · Kırp · Görüntü ▾ | Yukarı · Aşağı · Sırala ▾ | Metni tanı · Metni düzelt | Sil … Geri al · Yinele · Yazdır · Ayarlar · PDF kaydet ▾); sayfa kartlarında köşe rozeti (✓ tanındı, ⚠ kontrol bekliyor) ve numara etiketi; sağda büyük önizlemeli sayfa paneli (kâğıt, çözünürlük, biçim, metin durumu, işlemler); durum çubuğunda küçük resim boyutu kaydırıcısı.
+* **Belge içinde düzeltme:** sözcüğe tıklayınca düzeltme kutusu sayfanın üstünde, sözcüğün tam yerinde açılır (Enter kabul, Tab sonraki sözcük, F3 sonraki şüpheli). **Tüm metin** sekmesinde sayfanın metni bir belge gibi serbestçe düzenlenir: sözcük eklemek, silmek, bölmek, birleştirmek, satır eklemek ya da iki satırı birleştirmek çalışır; sözcükler sayfadaki satırlara yeniden dağıtılır ve aranabilir PDF bu metinle yazılır.
+
 
 ## 0.9.1 (17 Aralık 2026) — Dik sayfa, en yüksek kalite, daha fazla tara
 

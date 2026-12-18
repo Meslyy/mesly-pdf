@@ -4,7 +4,7 @@ namespace MeslyPdfReader.App.Shell;
 
 /// <summary>
 /// Simple MAPI ile kullanıcının varsayılan e-posta programında ekli yeni ileti açar (Outlook, Thunderbird…).
-/// İleti gönderilmez; kullanıcı kendisi gönderir. Mesly PDF hiçbir sunucuya bağlanmaz.
+/// İleti gönderilmez; kullanıcı kendisi gönderir. MEBB Pdf Reader hiçbir sunucuya bağlanmaz.
 /// </summary>
 public static class Mapi
 {

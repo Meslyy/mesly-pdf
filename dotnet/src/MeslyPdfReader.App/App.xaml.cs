@@ -78,7 +78,7 @@ public partial class App : Application
 
         AppPaths.Ensure();
         InstallCrashHandlers();
-        Log.Info($"Mesly PDF Reader {typeof(App).Assembly.GetName().Version} başlatılıyor ({Environment.OSVersion}, .NET {Environment.Version})");
+        Log.Info($"MEBB Pdf Reader {typeof(App).Assembly.GetName().Version} başlatılıyor ({Environment.OSVersion}, .NET {Environment.Version})");
 
         AppDatabase db;
         try { db = new AppDatabase(AppPaths.Database); }

@@ -73,6 +73,10 @@ public sealed class ScanSession
 
     public string PathOf(string file) => Path.Combine(Folder, file);
 
+    /// <summary>Küçük resim önbelleği (oturum klasörünün altında; görüntü dosyası adıyla).</summary>
+    public const string ThumbFolder = "thumbs";
+    public string ThumbPathOf(string imageFile) => Path.Combine(Folder, ThumbFolder, Path.GetFileNameWithoutExtension(imageFile) + ".jpg");
+
     // ─────────────── Değişiklik ───────────────
 
     /// <summary>Sayfa listesini değiştirir (geri alınabilir). Liste aynı kalırsa hiçbir şey olmaz.</summary>
@@ -121,10 +125,18 @@ public sealed class ScanSession
     {
         _undo.Clear(); _redo.Clear();
         Pages = ImmutableList<PageState>.Empty; Dirty = false;
-        lock (_ioLock)
+        lock (_writeLock) _pendingWrite = null;
+        _writeGate.Wait();
+        try
         {
-            foreach (var f in Directory.EnumerateFiles(Folder)) { try { File.Delete(f); } catch { } }
+            lock (_ioLock)
+            {
+                foreach (var f in Directory.EnumerateFiles(Folder)) { try { File.Delete(f); } catch { } }
+                var thumbs = Path.Combine(Folder, ThumbFolder);
+                if (Directory.Exists(thumbs)) { try { Directory.Delete(thumbs, true); } catch { } }
+            }
         }
+        finally { _writeGate.Release(); }
         Changed?.Invoke();
     }
 
@@ -182,11 +194,45 @@ public sealed class ScanSession
 
     private sealed record Stored(int Version, List<PageState> Pages);
 
+    private ImmutableList<PageState>? _pendingWrite;
+    private bool _writerRunning;
+    private readonly object _writeLock = new();
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    /// <summary>
+    /// Oturum kaydı arka planda ve birleştirilerek yapılır: art arda gelen değişikliklerde yalnız son durum yazılır,
+    /// arayüz iş parçacığı diske yazmayı beklemez.
+    /// </summary>
     private void Persist()
+    {
+        lock (_writeLock)
+        {
+            _pendingWrite = Pages;
+            if (_writerRunning) return;
+            _writerRunning = true;
+        }
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(250).ConfigureAwait(false);
+            while (true)
+            {
+                ImmutableList<PageState>? list;
+                lock (_writeLock)
+                {
+                    list = _pendingWrite; _pendingWrite = null;
+                    if (list is null) { _writerRunning = false; return; }
+                }
+                await _writeGate.WaitAsync().ConfigureAwait(false);
+                try { Write(list); } finally { _writeGate.Release(); }
+            }
+        });
+    }
+
+    private void Write(ImmutableList<PageState> list)
     {
         try
         {
-            var json = JsonSerializer.SerializeToUtf8Bytes(new Stored(1, Pages.ToList()), Json);
+            var json = JsonSerializer.SerializeToUtf8Bytes(new Stored(1, list.ToList()), Json);
             lock (_ioLock)
             {
                 var tmp = PathOf(StateFile + ".tmp");
@@ -195,6 +241,15 @@ public sealed class ScanSession
             }
         }
         catch (IOException) { /* oturum kaydı en iyi çaba; asıl veri görüntü dosyalarında */ }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Bekleyen oturum kaydını hemen yazar (kapanışta ve testlerde).</summary>
+    public void Flush()
+    {
+        lock (_writeLock) { _pendingWrite = null; }
+        _writeGate.Wait();
+        try { if (Pages.Count > 0 || File.Exists(PathOf(StateFile))) Write(Pages); } finally { _writeGate.Release(); }
     }
 
     /// <summary>Önceki oturumu yükler; dosyası eksik sayfalar atlanır. Yüklenen sayfa sayısı döner.</summary>
@@ -222,8 +277,17 @@ public sealed class ScanSession
             foreach (var p in list) { used.Add(p.ImageFile); used.Add(p.OriginalFile); }
         int n = 0;
         lock (_ioLock)
+        {
             foreach (var f in Directory.EnumerateFiles(Folder))
-                if (!used.Contains(Path.GetFileName(f))) { try { File.Delete(f); n++; } catch { } }
+                if (!used.Contains(Path.GetFileName(f)) && !f.EndsWith(".tmp", StringComparison.Ordinal)) { try { File.Delete(f); n++; } catch { } }
+            var thumbs = Path.Combine(Folder, ThumbFolder);
+            if (Directory.Exists(thumbs))
+            {
+                var stems = new HashSet<string>(used.Select(Path.GetFileNameWithoutExtension)!, StringComparer.OrdinalIgnoreCase);
+                foreach (var f in Directory.EnumerateFiles(thumbs))
+                    if (!stems.Contains(Path.GetFileNameWithoutExtension(f))) { try { File.Delete(f); } catch { } }
+            }
+        }
         return n;
     }
 }

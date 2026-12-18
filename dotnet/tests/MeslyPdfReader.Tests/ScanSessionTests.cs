@@ -95,6 +95,7 @@ public class ScanSessionTests
         Assert.False(s.Redo());
 
         // Program kapanıp açıldı: sayfalar geri gelir.
+        s.Flush();
         var s2 = new ScanSession(s.Folder, new RawCodec());
         Assert.Equal(2, s2.Restore());
         Assert.Equal(new[] { b.Id, a.Id }, s2.Pages.Select(p => p.Id));
@@ -381,5 +382,51 @@ public class ScanSessionTests
         // "Ankara" ikinci satırda, solda: 600 dpi'de y ≈ (595-480)/72*600 ≈ 960 civarı (taban çizgisi).
         Assert.InRange(w.Bottom, 850, 1050);
         Assert.Contains("İstanbul", OcrText.PlainText(r.Ocr));
+    }
+
+    // ─────────────── Belge içinde serbest metin düzenleme ───────────────
+
+    private static OcrPage TwoLines() => new(1000, 300, 300, new[]
+    {
+        new OcrWord("Bu", 100, 50, 150, 80, 95, 0, 0, 78), new OcrWord("talehimizin", 160, 50, 400, 80, 40, 0, 0, 78), new OcrWord("yeniden", 410, 50, 560, 80, 92, 0, 0, 78),
+        new OcrWord("değerlendirilmesini", 100, 120, 500, 150, 90, 0, 1, 148), new OcrWord("rica", 510, 120, 600, 150, 93, 0, 1, 148), new OcrWord("ederiz.", 610, 120, 740, 150, 94, 0, 1, 148),
+    }, "tur");
+
+    [Fact]
+    public void PageTextEditKeepsBoxesWhenWordCountIsSame()
+    {
+        var p = TwoLines();
+        var r = OcrText.ApplyPageText(p, "Bu talebimizin yeniden\ndeğerlendirilmesini rica ederiz.");
+        Assert.Equal(6, r.Words.Count);
+        Assert.Equal("talebimizin", r.Words[1].Text);
+        Assert.True(OcrText.IsCorrected(r.Words[1]));
+        Assert.Equal((160, 400), (r.Words[1].Left, r.Words[1].Right)); // kutu aynı
+        Assert.False(OcrText.IsCorrected(r.Words[0]));                  // değişmeyen sözcük dokunulmaz
+        Assert.Same(p, OcrText.ApplyPageText(p, OcrText.PlainText(p)));  // aynı metin: değişiklik yok
+    }
+
+    [Fact]
+    public void PageTextEditSplitsMergesRemovesAndAddsWords()
+    {
+        var p = TwoLines();
+        // Satır içinde sözcük bölme: kutular satıra paylaştırılır, satır sırası korunur.
+        var a = OcrText.ApplyPageText(p, "Bu talep imizin yeniden\ndeğerlendirilmesini rica ederiz.");
+        Assert.Equal(new[] { "Bu", "talep", "imizin", "yeniden" }, OcrText.Lines(a)[0].Words.Select(i => a.Words[i].Text));
+        var l0 = OcrText.Lines(a)[0].Words.Select(i => a.Words[i]).ToList();
+        Assert.True(l0.Zip(l0.Skip(1)).All(x => x.First.Right <= x.Second.Left + 1));
+        Assert.InRange(l0[0].Left, 100, 101); Assert.InRange(l0[^1].Right, 559, 560);
+        // Satır silme.
+        var b = OcrText.ApplyPageText(p, "değerlendirilmesini rica ederiz.");
+        Assert.Equal("değerlendirilmesini rica ederiz.", OcrText.PlainText(b));
+        // İki satırı tek satırda yazma: sözcükler yine iki satıra dağılır, hiçbiri kaybolmaz.
+        var c = OcrText.ApplyPageText(p, "Bu talebimizin yeniden değerlendirilmesini rica ederiz.");
+        Assert.Equal(6, c.Words.Count);
+        Assert.Equal("Bu talebimizin yeniden değerlendirilmesini rica ederiz.", string.Join(" ", c.Words.Select(w => w.Text)));
+        // Yeni satır ekleme: önceki satırla birleşmeden kaybolmaz.
+        var d = OcrText.ApplyPageText(p, "Bu talehimizin yeniden\ndeğerlendirilmesini rica ederiz.\nSaygılarımızla");
+        Assert.Contains("Saygılarımızla", OcrText.PlainText(d));
+        // Tek satır düzenleme.
+        var e = OcrText.ReplaceLine(p, OcrText.Lines(p)[1].Words, "incelenmesini rica ederiz");
+        Assert.Equal("Bu talehimizin yeniden" + Environment.NewLine + "incelenmesini rica ederiz", OcrText.PlainText(e));
     }
 }

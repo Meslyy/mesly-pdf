@@ -16,7 +16,7 @@ using MeslyPdfReader.Scan;
 namespace MeslyPdfReader.App.Services;
 
 /// <summary>
-/// Gerçek pencerede uçtan uca öz test: <c>MeslyPdfReader.exe --selftest &lt;klasör&gt;</c>.
+/// Gerçek pencerede uçtan uca öz test: <c>MEBBPdfReader.exe --selftest &lt;klasör&gt;</c>.
 /// Her adım için beklenen / gerçek sonuç kaydedilir; ekran görüntüleri klasöre yazılır.
 /// Çalıştırılmayan veya atlanan adımlar başarılı sayılmaz.
 /// </summary>
@@ -220,6 +220,7 @@ public sealed class SelfTestRunner
         await Step("Oturum", "Kapatıp açınca sayfalar geri gelir", "Aynı klasörden yeni oturum aynı sayfaları yükler", async () =>
         {
             await Idle();
+            _ws.Session.Flush();
             var s2 = new ScanSession(_ws.Session.Folder, WpfPageCodec.Instance);
             int n = s2.Restore();
             return (n == P.Count && s2.Pages[0].Ocr is not null, $"geri yüklenen={n}/{P.Count}");
@@ -260,7 +261,7 @@ public sealed class SelfTestRunner
         int failed = _results.Count(r => r.Status != "GEÇTİ");
         var json = JsonSerializer.Serialize(new
         {
-            uygulama = "Mesly PDF", surum = typeof(App).Assembly.GetName().Version?.ToString(3),
+            uygulama = "MEBB Pdf Reader", surum = typeof(App).Assembly.GetName().Version?.ToString(3),
             isletimSistemi = Environment.OSVersion.VersionString, dotnet = Environment.Version.ToString(),
             tarih = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), sureMs = _total.ElapsedMilliseconds,
             toplam = _results.Count, gecen = _results.Count - failed, basarisiz = failed, sonuclar = _results,

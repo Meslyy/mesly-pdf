@@ -324,7 +324,7 @@ public sealed class SettingsDialog : DialogBase
             theme.ApplyFromSettings();
             return true;
         });
-        AddButton("Hakkında", () => MessageDialog.Show("Mesly PDF", $"Sürüm {typeof(SettingsDialog).Assembly.GetName().Version?.ToString(3)}\nTarama, metin tanıma ve aranabilir PDF.\n\nAçık kaynak bileşenlerin lisansları program klasöründeki Licenses klasöründedir.", MessageKind.Info));
+        AddButton("Hakkında", () => MessageDialog.Show("MEBB Pdf Reader", $"Sürüm {typeof(SettingsDialog).Assembly.GetName().Version?.ToString(3)}\nTarama, metin tanıma ve aranabilir PDF.\n\nAçık kaynak bileşenlerin lisansları program klasöründeki Licenses klasöründedir.", MessageKind.Info));
     }
 
     public static void Show(Window owner, AppSettings s, ThemeService theme) => new SettingsDialog(owner, s, theme).ShowDialog();

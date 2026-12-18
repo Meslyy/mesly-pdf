@@ -1,8 +1,8 @@
-# Mesly PDF Reader (.NET 10 / WPF) — Windows derleme, test, öz test ve kurulum paketi
+# MEBB Pdf Reader (.NET 10 / WPF) — Windows derleme, test, öz test ve kurulum paketi
 # Her push'ta: birim testleri + self-contained yayın + gerçek pencerede arayüz öz testi (ekran görüntüleriyle)
 # + Inno Setup kurulum dosyası + Windows Server 2022 (Windows 10 çekirdeği) ve 2025 (Windows 11 çekirdeği)
 # üzerinde sessiz kurulum, kurulu uygulamada öz test ve kaldırma.
-name: Mesly PDF Reader (Windows)
+name: MEBB Pdf Reader (Windows)
 
 on:
   push:
@@ -115,7 +115,7 @@ jobs:
         id: selftest
         run: |
           $out = Join-Path $env:GITHUB_WORKSPACE "selftest-publish"
-          $p = Start-Process -FilePath "..\publish\MeslyPdfReader.exe" -ArgumentList "--selftest", "`"$out`"" -PassThru
+          $p = Start-Process -FilePath "..\publish\MEBBPdfReader.exe" -ArgumentList "--selftest", "`"$out`"" -PassThru
           if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "Öz test zaman aşımına uğradı" }
           Write-Host "Çıkış kodu: $($p.ExitCode)"
           if (Test-Path "$out\selftest.md") { Get-Content "$out\selftest.md" -Encoding utf8 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8; Get-Content "$out\selftest.md" -Encoding utf8 }
@@ -148,7 +148,7 @@ jobs:
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DPublishDir=..\..\publish" installer\MeslyPdfReader.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC başarısız" }
-          Compress-Archive -Path ..\publish\* -DestinationPath "artifacts\MeslyPdfReader-Portable-${{ steps.ver.outputs.version }}-win-x64.zip"
+          Compress-Archive -Path ..\publish\* -DestinationPath "artifacts\MEBBPdfReader-Portable-${{ steps.ver.outputs.version }}-win-x64.zip"
           Get-ChildItem artifacts | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
 
       - name: Karşılaştırma için eski tür (çok dosyalı) kurulum
@@ -156,12 +156,12 @@ jobs:
           dotnet publish src/MeslyPdfReader.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o ..\publish-multi "-p:MeslyTessdataDir=$env:TESSDIR" "-p:MeslyVcRuntimeDir=$env:VCDIR" "-p:MeslyPaddleDir=$env:PADDLEDIR"
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DPublishDir=..\..\publish-multi" "/Ocompare" "/FMeslyPdfReader-Setup-cokdosya" installer\MeslyPdfReader.iss
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DPublishDir=..\..\publish-multi" "/Ocompare" "/FMEBBPdfReader-Setup-cokdosya" installer\MeslyPdfReader.iss
           Write-Host "Çok dosyalı yayın: $((Get-ChildItem ..\publish-multi -Recurse -File).Count) dosya; tek dosya yayını: $((Get-ChildItem ..\publish -Recurse -File).Count) dosya"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MeslyPdfReader-${{ steps.ver.outputs.version }}
+          name: MEBBPdfReader-${{ steps.ver.outputs.version }}
           path: dotnet/artifacts/*
 
       - uses: actions/upload-artifact@v4
@@ -183,7 +183,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: MeslyPdfReader-*
+          pattern: MEBBPdfReader-*
           merge-multiple: true
           path: setup
 
@@ -194,15 +194,15 @@ jobs:
 
       - name: Karşılaştırma — eski tür (çok dosyalı) kurulum süresi
         run: |
-          $setup = Get-Item compare\MeslyPdfReader-Setup-cokdosya.exe
+          $setup = Get-Item compare\MEBBPdfReader-Setup-cokdosya.exe
           $sw = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/TASKS=desktopicon,assocpdf" -Wait -PassThru
           $sw.Stop()
-          $files = (Get-ChildItem "$env:LOCALAPPDATA\Programs\Mesly PDF Reader" -Recurse -File).Count
+          $files = (Get-ChildItem "$env:LOCALAPPDATA\Programs\MEBB Pdf Reader" -Recurse -File).Count
           $msg = "ESKİ (çok dosyalı) kurulum: $([math]::Round($sw.Elapsed.TotalSeconds,1)) sn, $([math]::Round($setup.Length/1MB,1)) MB, $files dosya"
           Write-Host $msg
           "### ${{ matrix.os }}`n- $msg" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\Mesly PDF Reader\unins*.exe" | Select-Object -First 1
+          $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\MEBB Pdf Reader\unins*.exe" | Select-Object -First 1
           $sw2 = [Diagnostics.Stopwatch]::StartNew()
           Start-Process $un.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait | Out-Null
           $sw2.Stop()
@@ -211,16 +211,16 @@ jobs:
 
       - name: Sessiz kurulum (süre ölçümüyle)
         run: |
-          $setup = Get-ChildItem setup\MeslyPdfReader-Setup-*.exe | Select-Object -First 1
+          $setup = Get-ChildItem setup\MEBBPdfReader-Setup-*.exe | Select-Object -First 1
           $sw = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/TASKS=desktopicon,assocpdf","/LOG=install.log" -Wait -PassThru
           $sw.Stop()
           if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 50; throw "Kurulum başarısız: $($p.ExitCode)" }
-          $files = (Get-ChildItem "$env:LOCALAPPDATA\Programs\Mesly PDF Reader" -Recurse -File).Count
+          $files = (Get-ChildItem "$env:LOCALAPPDATA\Programs\MEBB Pdf Reader" -Recurse -File).Count
           $msg = "Kurulum süresi: $([math]::Round($sw.Elapsed.TotalSeconds,1)) sn, kurulum dosyası $([math]::Round($setup.Length/1MB,1)) MB, kurulan dosya sayısı: $files"
           Write-Host $msg
           "- YENİ (tek dosya) $msg" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          $exe = "$env:LOCALAPPDATA\Programs\Mesly PDF Reader\MeslyPdfReader.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\MEBB Pdf Reader\MEBBPdfReader.exe"
           if (-not (Test-Path $exe)) { throw "Kurulu exe bulunamadı: $exe" }
           "EXE=$exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Kuruldu: $exe ($([math]::Round((Get-Item $exe).Length/1MB,1)) MB)"
@@ -250,8 +250,8 @@ jobs:
           if (-not ($owp.PSObject.Properties.Name -contains "MeslyPdfReader.Document")) { throw "OpenWithProgids kaydı yok" }
           $cmd = (Get-ItemProperty "HKCU:\Software\Classes\MeslyPdfReader.Document\shell\open\command").'(default)'
           Write-Host "Açma komutu: $cmd"
-          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Mesly PDF Reader.lnk")) { throw "Başlat menüsü kısayolu yok" }
-          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Mesly PDF Reader.lnk")) { throw "Masaüstü kısayolu yok" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MEBB Pdf Reader.lnk")) { throw "Başlat menüsü kısayolu yok" }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\MEBB Pdf Reader.lnk")) { throw "Masaüstü kısayolu yok" }
           Write-Host "✔ Başlat menüsü ve masaüstü kısayolları"
 
       - name: Ekran çözünürlüğü 1920x1080 (ekran görüntüleri gerçek boyutta olsun)
@@ -281,7 +281,7 @@ jobs:
 
       - name: Sessiz kaldırma
         run: |
-          $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\Mesly PDF Reader\unins*.exe" | Select-Object -First 1
+          $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\MEBB Pdf Reader\unins*.exe" | Select-Object -First 1
           $p = Start-Process $un.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           Start-Sleep -Seconds 3
           if (Test-Path $env:EXE) { throw "Kaldırma sonrası exe hâlâ var" }
@@ -308,11 +308,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: MeslyPdfReader-*
+          pattern: MEBBPdfReader-*
           merge-multiple: true
           path: dist
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          name: Mesly PDF Reader ${{ github.ref_name }}
+          name: MEBB Pdf Reader ${{ github.ref_name }}
           generate_release_notes: true
